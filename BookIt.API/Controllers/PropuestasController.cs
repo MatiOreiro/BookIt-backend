@@ -12,10 +12,12 @@ namespace BookIt.API.Controllers;
 public class PropuestasController : ControllerBase
 {
     private readonly IPropuestaService _propuestaService;
+    private readonly IPropuestaAccesoService _accesoService;
 
-    public PropuestasController(IPropuestaService propuestaService)
+    public PropuestasController(IPropuestaService propuestaService, IPropuestaAccesoService accesoService)
     {
         _propuestaService = propuestaService;
+        _accesoService = accesoService;
     }
 
     [HttpPost]
@@ -44,7 +46,71 @@ public class PropuestasController : ControllerBase
         return Ok(propuestas);
     }
 
-    [HttpDelete("{id}")]
+    [HttpGet("{id:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetById(Guid id)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.GetByIdAsync(currentUserId.Value, id));
+    }
+
+    [HttpPut("{id:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Rename(Guid id, [FromBody] RenamePropuestaDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.RenameAsync(currentUserId.Value, id, dto));
+    }
+
+    [HttpPost("{id:guid}/items")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> AddItem(Guid id, [FromBody] PropuestaItemInputDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.AddItemAsync(currentUserId.Value, id, dto));
+    }
+
+    [HttpPut("{id:guid}/items/{itemId:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReplaceItem(Guid id, Guid itemId, [FromBody] PropuestaItemInputDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.ReplaceItemAsync(currentUserId.Value, id, itemId, dto));
+    }
+
+    [HttpDelete("{id:guid}/items/{itemId:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RemoveItem(Guid id, Guid itemId, [FromQuery] int version)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.RemoveItemAsync(currentUserId.Value, id, itemId, version));
+    }
+
+    [HttpDelete("{id:guid}")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id)
@@ -54,6 +120,70 @@ public class PropuestasController : ControllerBase
             return Unauthorized();
 
         await _propuestaService.DeleteAsync(currentUserId.Value, id);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/link")]
+    [Authorize]
+    public async Task<IActionResult> CreateLink(Guid id, [FromQuery] bool renovar = false)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(new { shareToken = await _accesoService.GetOrCreateLinkAsync(currentUserId.Value, id, renovar) });
+    }
+
+    [HttpDelete("{id:guid}/link")]
+    [Authorize]
+    public async Task<IActionResult> DisableLink(Guid id)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        await _accesoService.DisableLinkAsync(currentUserId.Value, id);
+        return NoContent();
+    }
+
+    [HttpGet("compartida/{token}")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(PropuestaCompartidaDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetShared(string token) =>
+        Ok(await _accesoService.GetSharedAsync(token, GetCurrentUserId()));
+
+    [HttpPost("compartida/{token}/solicitar-acceso")]
+    [Authorize]
+    public async Task<IActionResult> RequestAccess(string token)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(new { miAcceso = await _accesoService.RequestAccessAsync(token, currentUserId.Value) });
+    }
+
+    [HttpPut("{id:guid}/colaboradores/{userId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> ResolveCollaborator(Guid id, Guid userId, [FromBody] ResolverColaboradorDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        await _accesoService.ResolveRequestAsync(currentUserId.Value, id, userId, dto.Aceptar);
+        return Ok(await _propuestaService.GetByIdAsync(currentUserId.Value, id));
+    }
+
+    [HttpDelete("{id:guid}/colaboradores/{userId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> RemoveCollaborator(Guid id, Guid userId)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        await _accesoService.RemoveCollaboratorAsync(currentUserId.Value, id, userId);
         return NoContent();
     }
 

@@ -920,34 +920,86 @@ namespace BookIt.API.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
-                    b.Property<Guid>("SalonId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("ShareToken")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
-                    b.HasIndex("SalonId");
+                    b.HasIndex("ShareToken")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
                     b.ToTable("Propuestas");
                 });
 
-            modelBuilder.Entity("BookIt.API.Models.PropuestaServicio", b =>
+            modelBuilder.Entity("BookIt.API.Models.PropuestaColaborador", b =>
                 {
+                    b.Property<Guid>("PropuestaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("FechaSolicitud")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PropuestaId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PropuestaColaboradores");
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.PropuestaItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("EsSalon")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("FechaAgregado")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("PrecioReferencia")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<Guid>("PropuestaId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ServiceId")
                         .HasColumnType("uuid");
 
-                    b.HasKey("PropuestaId", "ServiceId");
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropuestaId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PropuestaItems_UnSalon")
+                        .HasFilter("\"EsSalon\"");
 
                     b.HasIndex("ServiceId");
 
-                    b.ToTable("PropuestaServicios");
+                    b.HasIndex("PropuestaId", "ServiceId")
+                        .IsUnique();
+
+                    b.ToTable("PropuestaItems");
                 });
 
             modelBuilder.Entity("BookIt.API.Models.Resena", b =>
@@ -1328,10 +1380,21 @@ namespace BookIt.API.Migrations
 
             modelBuilder.Entity("BookIt.API.Models.Propuesta", b =>
                 {
-                    b.HasOne("BookIt.API.Models.Service", "Salon")
+                    b.HasOne("BookIt.API.Models.User", "User")
                         .WithMany()
-                        .HasForeignKey("SalonId")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.PropuestaColaborador", b =>
+                {
+                    b.HasOne("BookIt.API.Models.Propuesta", "Propuesta")
+                        .WithMany("Colaboradores")
+                        .HasForeignKey("PropuestaId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("BookIt.API.Models.User", "User")
@@ -1340,15 +1403,15 @@ namespace BookIt.API.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Salon");
+                    b.Navigation("Propuesta");
 
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("BookIt.API.Models.PropuestaServicio", b =>
+            modelBuilder.Entity("BookIt.API.Models.PropuestaItem", b =>
                 {
                     b.HasOne("BookIt.API.Models.Propuesta", "Propuesta")
-                        .WithMany("Servicios")
+                        .WithMany("Items")
                         .HasForeignKey("PropuestaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1526,7 +1589,9 @@ namespace BookIt.API.Migrations
 
             modelBuilder.Entity("BookIt.API.Models.Propuesta", b =>
                 {
-                    b.Navigation("Servicios");
+                    b.Navigation("Colaboradores");
+
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("BookIt.API.Models.Reserva", b =>
