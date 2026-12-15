@@ -44,7 +44,19 @@ public class PropuestasController : ControllerBase
         return Ok(propuestas);
     }
 
-    [HttpDelete("{id}")]
+    [HttpGet("{id:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetById(Guid id)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.GetByIdAsync(currentUserId.Value, id));
+    }
+
+    [HttpDelete("{id:guid}")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id)

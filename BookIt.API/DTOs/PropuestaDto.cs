@@ -5,7 +5,25 @@ public class PropuestaDto
     public Guid Id { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public DateTime FechaCreacion { get; set; }
+    public int Version { get; set; }
+
+    /// <summary>"dueño" o "colaborador", según quién consulta.</summary>
+    public string Rol { get; set; } = string.Empty;
+    public string DuenoNombre { get; set; } = string.Empty;
     public PropuestaItemDto Salon { get; set; } = new();
     public List<PropuestaItemDto> Servicios { get; set; } = new();
     public decimal TotalEstimado { get; set; }
+
+    // Solo para el dueño
+    public string? ShareToken { get; set; }
+    public int SolicitudesPendientes { get; set; }
+    public List<ColaboradorDto> Colaboradores { get; set; } = new();
+}
+
+public class ColaboradorDto
+{
+    public Guid UserId { get; set; }
+    public string Nombre { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Estado { get; set; } = string.Empty;
 }

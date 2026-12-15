@@ -25,7 +25,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<SalonService> SalonServices { get; set; }
     public DbSet<Resena> Resenas { get; set; }
     public DbSet<Propuesta> Propuestas { get; set; }
-    public DbSet<PropuestaServicio> PropuestaServicios { get; set; }
+    public DbSet<PropuestaItem> PropuestaItems { get; set; }
+    public DbSet<PropuestaColaborador> PropuestaColaboradores { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -250,30 +251,51 @@ public class ApplicationDbContext : DbContext
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Nombre).IsRequired().HasMaxLength(150);
             entity.Property(p => p.FechaCreacion).IsRequired();
+            entity.Property(p => p.ShareToken).HasMaxLength(64);
+            entity.HasIndex(p => p.ShareToken).IsUnique();
+            entity.Property(p => p.Version).HasDefaultValue(1).IsConcurrencyToken();
 
             entity.HasOne(p => p.User)
                 .WithMany()
                 .HasForeignKey(p => p.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
 
-            entity.HasOne(p => p.Salon)
+        modelBuilder.Entity<PropuestaItem>(entity =>
+        {
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.Id).ValueGeneratedNever();
+            entity.Property(i => i.PrecioReferencia).HasPrecision(10, 2);
+            entity.HasIndex(i => new { i.PropuestaId, i.ServiceId }).IsUnique();
+            entity.HasIndex(i => i.PropuestaId)
+                .IsUnique()
+                .HasFilter("\"EsSalon\"")
+                .HasDatabaseName("IX_PropuestaItems_UnSalon");
+
+            entity.HasOne(i => i.Propuesta)
+                .WithMany(p => p.Items)
+                .HasForeignKey(i => i.PropuestaId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(i => i.Service)
                 .WithMany()
-                .HasForeignKey(p => p.SalonId)
+                .HasForeignKey(i => i.ServiceId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        modelBuilder.Entity<PropuestaServicio>(entity =>
+        modelBuilder.Entity<PropuestaColaborador>(entity =>
         {
-            entity.HasKey(ps => new { ps.PropuestaId, ps.ServiceId });
+            entity.HasKey(c => new { c.PropuestaId, c.UserId });
+            entity.Property(c => c.Estado).HasConversion<string>().HasMaxLength(20);
 
-            entity.HasOne(ps => ps.Propuesta)
-                .WithMany(p => p.Servicios)
-                .HasForeignKey(ps => ps.PropuestaId)
+            entity.HasOne(c => c.Propuesta)
+                .WithMany(p => p.Colaboradores)
+                .HasForeignKey(c => c.PropuestaId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            entity.HasOne(ps => ps.Service)
+            entity.HasOne(c => c.User)
                 .WithMany()
-                .HasForeignKey(ps => ps.ServiceId)
+                .HasForeignKey(c => c.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
