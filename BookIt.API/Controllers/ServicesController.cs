@@ -25,7 +25,7 @@ public class ServicesController : ControllerBase
     [ProducesResponseType(typeof(IEnumerable<ServiceDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll()
     {
-        var services = await _serviceService.GetAllAsync();
+        var services = await _serviceService.GetAllAsync(GetCurrentUserId(), IsAdmin());
         return Ok(services);
     }
 
@@ -36,7 +36,7 @@ public class ServicesController : ControllerBase
     [ProducesResponseType(typeof(IEnumerable<ServiceDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetActive()
     {
-        var services = await _serviceService.GetActiveAsync();
+        var services = await _serviceService.GetActiveAsync(GetCurrentUserId(), IsAdmin());
         return Ok(services);
     }
 
@@ -48,7 +48,7 @@ public class ServicesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id)
     {
-        var service = await _serviceService.GetByIdAsync(id);
+        var service = await _serviceService.GetByIdAsync(id, GetCurrentUserId(), IsAdmin());
         if (service == null)
             return NotFound(new { message = "Servicio no encontrado" });
 
@@ -66,7 +66,7 @@ public class ServicesController : ControllerBase
         [FromQuery] decimal? minPrice,
         [FromQuery] decimal? maxPrice)
     {
-        var services = await _serviceService.SearchAsync(searchTerm, location, minPrice, maxPrice);
+        var services = await _serviceService.SearchAsync(searchTerm, location, minPrice, maxPrice, GetCurrentUserId(), IsAdmin());
         return Ok(services);
     }
 
@@ -77,7 +77,7 @@ public class ServicesController : ControllerBase
     [ProducesResponseType(typeof(IEnumerable<ServiceDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByVendorId(Guid vendorId)
     {
-        var services = await _serviceService.GetByVendorIdAsync(vendorId);
+        var services = await _serviceService.GetByVendorIdAsync(vendorId, GetCurrentUserId(), IsAdmin());
         return Ok(services);
     }
 
@@ -115,7 +115,7 @@ public class ServicesController : ControllerBase
         if (currentUserId == null)
             return Unauthorized();
 
-        var isAdmin = User.IsInRole("administrador");
+        var isAdmin = IsAdmin();
         var service = await _serviceService.UpdateAsync(id, currentUserId.Value, isAdmin, dto);
         return Ok(service);
     }
@@ -135,7 +135,7 @@ public class ServicesController : ControllerBase
         if (currentUserId == null)
             return Unauthorized();
 
-        var isAdmin = User.IsInRole("administrador");
+        var isAdmin = IsAdmin();
         var service = await _serviceService.GetByIdAsync(id);
         if (service == null)
             return NotFound(new { message = "Servicio no encontrado" });
@@ -163,7 +163,7 @@ public class ServicesController : ControllerBase
         if (minPrice.HasValue && maxPrice.HasValue && minPrice > maxPrice)
             return BadRequest(new { message = "El precio mínimo no puede ser mayor que el precio máximo" });
 
-        var services = await _serviceService.FilterByPriceAndTypeAsync(minPrice, maxPrice, tipoServicio, categoryIds);
+        var services = await _serviceService.FilterByPriceAndTypeAsync(minPrice, maxPrice, tipoServicio, categoryIds, GetCurrentUserId(), IsAdmin());
         return Ok(services);
     }
 
@@ -217,6 +217,8 @@ public class ServicesController : ControllerBase
         await _serviceService.QuitarServicioAsociadoAsync(salonId, serviceId, currentUserId.Value);
         return NoContent();
     }
+
+    private bool IsAdmin() => User.IsInRole("administrador");
 
     private Guid? GetCurrentUserId()
     {

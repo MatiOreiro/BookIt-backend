@@ -24,29 +24,29 @@ public class ServiceService : IServiceService
         _context = context;
     }
 
-    public async Task<IEnumerable<ServiceDto>> GetAllAsync()
+    public async Task<IEnumerable<ServiceDto>> GetAllAsync(Guid? viewerId = null, bool isAdmin = false)
     {
         var services = await _serviceRepository.GetAllAsync();
-        return services.Select(MapToDto);
+        return services.Select(s => MapToDto(s, viewerId, isAdmin));
     }
 
-    public async Task<IEnumerable<ServiceDto>> GetActiveAsync()
+    public async Task<IEnumerable<ServiceDto>> GetActiveAsync(Guid? viewerId = null, bool isAdmin = false)
     {
         var services = await _serviceRepository.GetActiveAsync();
-        return services.Select(MapToDto);
+        return services.Select(s => MapToDto(s, viewerId, isAdmin));
     }
 
-    public async Task<ServiceDto?> GetByIdAsync(Guid id)
+    public async Task<ServiceDto?> GetByIdAsync(Guid id, Guid? viewerId = null, bool isAdmin = false)
     {
         var service = await _serviceRepository.GetByIdAsync(id);
-        return service == null ? null : MapToDto(service);
+        return service == null ? null : MapToDto(service, viewerId, isAdmin);
     }
 
-    public async Task<IEnumerable<ServiceDto>> GetByVendorIdAsync(Guid vendorId)
+    public async Task<IEnumerable<ServiceDto>> GetByVendorIdAsync(Guid vendorId, Guid? viewerId = null, bool isAdmin = false)
     {
         var services = await _serviceRepository.GetByVendorIdAsync(vendorId);
 
-        return services.Select(MapToDto);
+        return services.Select(s => MapToDto(s, viewerId, isAdmin));
     }
 
     public async Task<ServiceDto> CreateAsync(Guid currentUserId, CreateServiceDto dto)
@@ -98,7 +98,7 @@ public class ServiceService : IServiceService
         var createdService = await _serviceRepository.GetByIdAsync(service.Id)
             ?? throw new InvalidOperationException("No se pudo recuperar el servicio creado.");
 
-        return MapToDto(createdService);
+        return MapToDto(createdService, currentUserId);
     }
 
     public async Task<ServiceDto> UpdateAsync(Guid serviceId, Guid currentUserId, bool isAdmin, CreateServiceDto dto)
@@ -155,7 +155,7 @@ public class ServiceService : IServiceService
         var updatedService = await _serviceRepository.GetByIdAsync(service.Id)
             ?? throw new InvalidOperationException("No se pudo recuperar el servicio actualizado.");
 
-        return MapToDto(updatedService);
+        return MapToDto(updatedService, currentUserId, isAdmin);
     }
 
     public async Task DeleteAsync(Guid serviceId, Guid currentUserId, bool isAdmin)
@@ -236,7 +236,7 @@ public class ServiceService : IServiceService
         public List<Guid> CategoryIds { get; init; } = new();
     }
 
-    public async Task<IEnumerable<ServiceDto>> SearchAsync(string? searchTerm, string? location, decimal? minPrice, decimal? maxPrice)
+    public async Task<IEnumerable<ServiceDto>> SearchAsync(string? searchTerm, string? location, decimal? minPrice, decimal? maxPrice, Guid? viewerId = null, bool isAdmin = false)
     {
         var services = await _serviceRepository.GetActiveAsync();
 
@@ -267,10 +267,10 @@ public class ServiceService : IServiceService
             filtered = filtered.Where(s => s.PrecioMinimo <= maxPrice.Value);
         }
 
-        return filtered.Select(MapToDto);
+        return filtered.Select(s => MapToDto(s, viewerId, isAdmin));
     }
 
-    public async Task<IEnumerable<ServiceDto>> FilterByPriceAndTypeAsync(decimal? minPrice, decimal? maxPrice, string? tipoServicio, List<Guid>? categoryIds)
+    public async Task<IEnumerable<ServiceDto>> FilterByPriceAndTypeAsync(decimal? minPrice, decimal? maxPrice, string? tipoServicio, List<Guid>? categoryIds, Guid? viewerId = null, bool isAdmin = false)
     {
         var services = await _serviceRepository.GetActiveAsync();
 
@@ -299,10 +299,15 @@ public class ServiceService : IServiceService
             );
         }
 
-        return filtered.Select(MapToDto);
+        return filtered.Select(s => MapToDto(s, viewerId, isAdmin));
     }
 
-    private static ServiceDto MapToDto(Service service) => new()
+    // Los datos de clientes y pagos son solo para el dueño del servicio o un administrador.
+    // El resto recibe únicamente los horarios ocupados, que necesita el calendario.
+    private static bool CanViewClientData(Service service, Guid? viewerId, bool isAdmin) =>
+        isAdmin || (viewerId.HasValue && service.VendorId == viewerId.Value);
+
+    private static ServiceDto MapToDto(Service service, Guid? viewerId, bool isAdmin = false) => new()
     {
         Id = service.Id,
         VendorId = service.VendorId,
@@ -331,8 +336,12 @@ public class ServiceService : IServiceService
             Nombre = sc.EventCategory.Nombre,
             FechaCreacion = sc.EventCategory.FechaCreacion
         }).ToList() ?? new(),
-        Reservas = BuildReservationDtos(service),
-        Visitas = BuildVisitaDtos(service),
+        Reservas = CanViewClientData(service, viewerId, isAdmin)
+            ? BuildReservationDtos(service)
+            : BuildPublicReservationDtos(service),
+        Visitas = CanViewClientData(service, viewerId, isAdmin)
+            ? BuildVisitaDtos(service)
+            : BuildPublicVisitaDtos(service),
         Imagenes = GetImageUrls(service.ImageUrlsJson),
         ServiciosAsociados = service.ServiciosAsociados?
             .Where(ss => ss.Servicio != null)
@@ -348,6 +357,23 @@ public class ServiceService : IServiceService
             : (double?)null,
         ReviewCount = service.Resenas?.Count ?? 0
     };
+
+    private static List<ReservaDto> BuildPublicReservationDtos(Service service) =>
+        service.Reservas?.Select(reserva => new ReservaDto
+        {
+            ServiceId = reserva.ServiceId,
+            Confirmada = reserva.Confirmada,
+            FechaReservaCliente = reserva.FechaReservaCliente,
+            HorasReservadas = reserva.HorasReservadas
+        }).OrderBy(reserva => reserva.FechaReservaCliente).ToList() ?? new();
+
+    private static List<VisitaDto> BuildPublicVisitaDtos(Service service) =>
+        service.Visitas?.Select(visita => new VisitaDto
+        {
+            ServiceId = visita.ServiceId,
+            FechaHoraSolicitada = visita.FechaHoraSolicitada,
+            Estado = visita.Estado
+        }).OrderBy(visita => visita.FechaHoraSolicitada).ToList() ?? new();
 
     private static List<ReservaDto> BuildReservationDtos(Service service)
     {
