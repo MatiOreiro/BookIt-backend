@@ -71,6 +71,19 @@ public class PropuestaAccesoTests(ApiFixture api) : PropuestaTestBase(api)
     }
 
     [Fact]
+    public async Task Crear_link_a_la_vez_devuelve_siempre_el_vigente()
+    {
+        for (var intento = 0; intento < 10; intento++)
+        {
+            var (dueno, p) = await CrearPropuestaAsync();
+
+            var tokens = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => CrearLinkAsync(dueno.Id, p.Id)));
+
+            await CompartidaAsync(null, Assert.Single(tokens.Distinct()));
+        }
+    }
+
+    [Fact]
     public async Task Colaborador_conserva_acceso_sin_link()
     {
         var (dueno, p) = await CrearPropuestaAsync();

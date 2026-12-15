@@ -225,7 +225,7 @@ public class PropuestaService : IPropuestaService
             Rol = esDueno ? "dueño" : "colaborador",
             DuenoNombre = propuesta.User?.Nombre ?? string.Empty,
             Salon = MapToItemDto(propuesta.Items.Single(i => i.EsSalon)),
-            Servicios = propuesta.Items.Where(i => !i.EsSalon).OrderBy(i => i.FechaAgregado).Select(MapToItemDto).ToList(),
+            Servicios = propuesta.Items.Where(i => !i.EsSalon).OrderBy(i => i.FechaAgregado).ThenBy(i => i.Id).Select(MapToItemDto).ToList(),
             TotalEstimado = propuesta.Items.Sum(i => i.Service!.PrecioMinimo),
             ShareToken = esDueno ? propuesta.ShareToken : null,
             SolicitudesPendientes = esDueno ? propuesta.Colaboradores.Count(c => c.Estado == EstadoColaborador.Pendiente) : 0,

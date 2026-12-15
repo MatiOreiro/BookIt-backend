@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using BookIt.API.DTOs;
 using BookIt.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace BookIt.Tests;
 
@@ -160,6 +161,26 @@ public class PropuestaEdicionTests(ApiFixture api) : PropuestaTestBase(api)
             $"/propuestas/{p.Id}/items/{p.Servicios[0].ItemId}", new { serviceId = caro.Id, version = 1 }));
 
         Assert.Equal(250, Assert.Single(actual.Servicios).PrecioReferencia);
+    }
+
+    [Fact]
+    public async Task Editar_una_propuesta_migrada_no_reordena_los_servicios()
+    {
+        var (dueno, p) = await CrearPropuestaAsync();
+        var client = Api.ClientFor(dueno.Id);
+        for (var version = 1; version <= 5; version++)
+            await OkAsync(client.PostAsJsonAsync($"/propuestas/{p.Id}/items", new { serviceId = (await Api.CreateServiceAsync()).Id, version }));
+        // La migración deja a todos los elementos con la fecha de la propuesta.
+        await Api.DbAsync(db => db.PropuestaItems.Where(i => i.PropuestaId == p.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.FechaAgregado, p.FechaCreacion)));
+
+        // Con fechas iguales el orden tiene que ser fijo, no el que devuelva la base.
+        var antes = (await VerAsync(dueno.Id, p.Id)).Servicios.Select(s => s.ItemId).ToList();
+        Assert.Equal(antes.Order(), antes);
+
+        var nuevo = await Api.CreateServiceAsync();
+        await OkAsync(client.PutAsJsonAsync($"/propuestas/{p.Id}/items/{antes[0]}", new { serviceId = nuevo.Id, version = 6 }));
+        Assert.Equal(antes, (await VerAsync(dueno.Id, p.Id)).Servicios.Select(s => s.ItemId));
     }
 
     [Fact]

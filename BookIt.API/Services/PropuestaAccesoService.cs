@@ -26,8 +26,20 @@ public class PropuestaAccesoService : IPropuestaAccesoService
             return propuesta.ShareToken;
 
         var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(24));
-        await SetTokenAsync(propuestaId, token);
-        return token;
+        if (renovar)
+        {
+            await SetTokenAsync(propuestaId, token);
+            return token;
+        }
+
+        // Si otro pedido creó el link a la vez, vale el que quedó guardado.
+        var creado = await _context.Propuestas
+            .Where(p => p.Id == propuestaId && p.ShareToken == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ShareToken, token));
+        return creado == 1
+            ? token
+            : (await GetOwnedAsync(ownerId, propuestaId)).ShareToken
+                ?? throw new InvalidOperationException("El link se desactivó mientras se creaba. Intentá de nuevo.");
     }
 
     public async Task DisableLinkAsync(Guid ownerId, Guid propuestaId)
@@ -56,7 +68,7 @@ public class PropuestaAccesoService : IPropuestaAccesoService
             Nombre = propuesta.Nombre,
             DuenoNombre = propuesta.User?.Nombre ?? string.Empty,
             Salon = MapToItemDto(propuesta.Items.Single(i => i.EsSalon)),
-            Servicios = propuesta.Items.Where(i => !i.EsSalon).OrderBy(i => i.FechaAgregado).Select(MapToItemDto).ToList(),
+            Servicios = propuesta.Items.Where(i => !i.EsSalon).OrderBy(i => i.FechaAgregado).ThenBy(i => i.Id).Select(MapToItemDto).ToList(),
             TotalEstimado = propuesta.Items.Sum(i => i.Service!.PrecioMinimo),
             MiAcceso = acceso,
             PropuestaId = esMiembro ? propuesta.Id : null
