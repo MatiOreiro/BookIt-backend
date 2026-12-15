@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 namespace BookIt.API.Middleware;
 
@@ -33,6 +34,7 @@ public class GlobalExceptionMiddleware
 
         var (statusCode, message) = exception switch
         {
+            DbUpdateConcurrencyException => (HttpStatusCode.Conflict, "Los datos cambiaron mientras se guardaban. Recargá e intentá de nuevo."),
             InvalidOperationException => (HttpStatusCode.Conflict, exception.Message),
             UnauthorizedAccessException => (HttpStatusCode.Forbidden, exception.Message),
             ArgumentException => (HttpStatusCode.BadRequest, exception.Message),

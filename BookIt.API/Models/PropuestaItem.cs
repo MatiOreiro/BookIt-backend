@@ -11,6 +11,13 @@ public class PropuestaItem
     public decimal? PrecioReferencia { get; set; }
     public DateTime FechaAgregado { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Solicitud enviada al proveedor. Vuelve a null si se cancela o se rechaza.</summary>
+    public Guid? ReservaId { get; set; }
+
+    /// <summary>Distingue un elemento rechazado de uno que nunca se solicitó.</summary>
+    public DateTime? FechaRechazo { get; set; }
+
+    public Reserva? Reserva { get; set; }
     public Propuesta? Propuesta { get; set; }
     public Service? Service { get; set; }
 }

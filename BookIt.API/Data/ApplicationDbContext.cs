@@ -272,6 +272,11 @@ public class ApplicationDbContext : DbContext
                 .HasFilter("\"EsSalon\"")
                 .HasDatabaseName("IX_PropuestaItems_UnSalon");
 
+            entity.HasOne(i => i.Reserva)
+                .WithOne()
+                .HasForeignKey<PropuestaItem>(i => i.ReservaId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             entity.HasOne(i => i.Propuesta)
                 .WithMany(p => p.Items)
                 .HasForeignKey(i => i.PropuestaId)

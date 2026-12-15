@@ -189,6 +189,11 @@ public class ReservaService : IReservaService
         if (!isAdmin && reserva.Service?.VendorId != currentUserId)
             throw new UnauthorizedAccessException("No tenés permiso para rechazar esta reserva.");
 
+        // Si la reserva venía de una propuesta, el elemento queda marcado como rechazado.
+        var item = await _context.PropuestaItems.FirstOrDefaultAsync(i => i.ReservaId == reservaId);
+        if (item != null)
+            item.FechaRechazo = DateTime.UtcNow;
+
         _context.Reservas.Remove(reserva);
         await _context.SaveChangesAsync();
     }

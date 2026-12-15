@@ -13,6 +13,9 @@ public class Propuesta
     /// <summary>Sube con cada edición; detecta cambios simultáneos.</summary>
     public int Version { get; set; } = 1;
 
+    /// <summary>Día del evento en Uruguay, elegido al reservar.</summary>
+    public DateOnly? FechaEvento { get; set; }
+
     public User? User { get; set; }
     public ICollection<PropuestaItem> Items { get; set; } = new List<PropuestaItem>();
     public ICollection<PropuestaColaborador> Colaboradores { get; set; } = new List<PropuestaColaborador>();
