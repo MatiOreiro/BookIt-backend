@@ -190,6 +190,11 @@ public class ReservaService : IReservaService
 
     public async Task RejectAsync(Guid currentUserId, bool isAdmin, Guid reservaId)
     {
+        // El cliente puede estar cancelando la misma solicitud: se resuelve de a una.
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _disponibilidad.LockServicesAsync(
+            await _context.Reservas.Where(r => r.Id == reservaId).Select(r => r.ServiceId).ToListAsync());
+
         var reserva = await _context.Reservas
             .Include(r => r.Service)
             .FirstOrDefaultAsync(r => r.Id == reservaId)
@@ -205,6 +210,7 @@ public class ReservaService : IReservaService
 
         _context.Reservas.Remove(reserva);
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     // Checks that [start, start+hours) does not overlap any other confirmed reservation's range.

@@ -154,8 +154,62 @@ public class PropuestaReservaTests(ApiFixture api) : PropuestaTestBase(api)
         Assert.Equal((DateOnly?)new DateOnly(2027, 3, 27), p.FechaEvento);
 
         await ResponderAsync(p.Salon.Id, aceptar: true);
-        Assert.Equal(HttpStatusCode.BadRequest, (await CancelarAsync(dueno.Id, p, p.Salon.ItemId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await CancelarAsync(dueno.Id, p, p.Salon.ItemId)).StatusCode);
         Assert.Equal(1, await ContarReservasAsync(p.Salon.Id));
+    }
+
+    [Fact]
+    public async Task Cancelar_algo_ya_rechazado_pide_recargar()
+    {
+        var (dueno, p) = await CrearPropuestaAsync();
+        p = await OkAsync(ReservarAsync(dueno.Id, p));
+        await ResponderAsync(p.Salon.Id, aceptar: false);
+
+        var response = await CancelarAsync(dueno.Id, p, p.Salon.ItemId);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("ya respondi", await response.Content.ReadAsStringAsync());
+        Assert.Equal("Rechazado", (await VerAsync(dueno.Id, p.Id)).Salon.Estado);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancelar_o_eliminar_mientras_rechazan(bool eliminar)
+    {
+        for (var intento = 0; intento < 30; intento++)
+        {
+            var (dueno, p) = await CrearPropuestaAsync();
+            p = await OkAsync(ReservarAsync(dueno.Id, p));
+            var (proveedor, reservaId) = (await ProveedorDeAsync(p.Salon.Id), await ReservaDeAsync(p.Salon.Id));
+
+            var respuestas = await Task.WhenAll(
+                eliminar ? Api.ClientFor(dueno.Id).DeleteAsync($"/propuestas/{p.Id}") : CancelarAsync(dueno.Id, p, p.Salon.ItemId),
+                proveedor.DeleteAsync($"/reservas/{reservaId}"));
+
+            Assert.Contains(respuestas, r => r.IsSuccessStatusCode);
+            foreach (var respuesta in respuestas)
+                Assert.DoesNotContain("exception", await respuesta.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0, await ContarReservasAsync(p.Salon.Id));
+        }
+    }
+
+    [Fact]
+    public async Task Eliminar_mientras_aceptan()
+    {
+        for (var intento = 0; intento < 10; intento++)
+        {
+            var (dueno, p) = await CrearPropuestaAsync();
+            p = await OkAsync(ReservarAsync(dueno.Id, p));
+            var (proveedor, reservaId) = (await ProveedorDeAsync(p.Salon.Id), await ReservaDeAsync(p.Salon.Id));
+
+            var respuestas = await Task.WhenAll(
+                Api.ClientFor(dueno.Id).DeleteAsync($"/propuestas/{p.Id}"),
+                proveedor.PostAsJsonAsync($"/reservas/{reservaId}/confirmar", new { horasReservadas = 4, montoAcordado = 500 }));
+
+            Assert.Single(respuestas, r => r.IsSuccessStatusCode);
+            Assert.Equal(respuestas[1].IsSuccessStatusCode ? 1 : 0, await ContarReservasAsync(p.Salon.Id));
+        }
     }
 
     [Fact]

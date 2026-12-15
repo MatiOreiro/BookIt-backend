@@ -12,10 +12,12 @@ public class PropuestaService : IPropuestaService
 {
     internal const string ConflictoMessage = "Otra persona modificó la propuesta. Recargala para ver los cambios.";
     private readonly ApplicationDbContext _context;
+    private readonly IDisponibilidadService _disponibilidad;
 
-    public PropuestaService(ApplicationDbContext context)
+    public PropuestaService(ApplicationDbContext context, IDisponibilidadService disponibilidad)
     {
         _context = context;
+        _disponibilidad = disponibilidad;
     }
 
     public async Task<PropuestaDto> CreateAsync(Guid currentUserId, CreatePropuestaDto dto)
@@ -143,6 +145,8 @@ public class PropuestaService : IPropuestaService
         var reservaIds = propuesta.Items.Where(i => i.ReservaId != null).Select(i => i.ReservaId!.Value).ToList();
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        await _disponibilidad.LockServicesAsync(propuesta.Items.Where(i => i.ReservaId != null).Select(i => i.ServiceId));
 
         // Las condiciones cubren que un proveedor acepte o alguien edite mientras se elimina.
         await _context.Reservas.Where(r => reservaIds.Contains(r.Id) && !r.Confirmada).ExecuteDeleteAsync();

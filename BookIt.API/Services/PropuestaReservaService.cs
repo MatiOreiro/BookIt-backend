@@ -11,6 +11,7 @@ namespace BookIt.API.Services;
 public class PropuestaReservaService : IPropuestaReservaService
 {
     private const int MaxAlternativas = 3;
+    private const string YaRespondioMessage = "El proveedor ya respondió esta solicitud. Recargá la propuesta.";
     private readonly ApplicationDbContext _context;
     private readonly IDisponibilidadService _disponibilidad;
     private readonly IPropuestaService _propuestaService;
@@ -108,16 +109,20 @@ public class PropuestaReservaService : IPropuestaReservaService
         switch (item.GetEstado())
         {
             case EstadoItem.Aceptado:
-                throw new ArgumentException("El proveedor ya aceptó esta reserva. Para cancelarla, contactalo directamente.");
+                throw new InvalidOperationException("El proveedor ya aceptó esta reserva. Para cancelarla, contactalo directamente.");
+            case EstadoItem.Rechazado:
+                throw new InvalidOperationException(YaRespondioMessage);
             case not EstadoItem.Solicitado:
                 throw new ArgumentException("Este elemento no tiene una solicitud pendiente.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
+        await _disponibilidad.LockServicesAsync([item.ServiceId]);
+
         var canceladas = await _context.Reservas.Where(r => r.Id == item.ReservaId && !r.Confirmada).ExecuteDeleteAsync();
         if (canceladas == 0)
-            throw new InvalidOperationException("El proveedor ya respondió esta solicitud. Recargá la propuesta.");
+            throw new InvalidOperationException(YaRespondioMessage);
 
         var actualizadas = await _context.Propuestas
             .Where(p => p.Id == propuestaId && p.Version == version)
