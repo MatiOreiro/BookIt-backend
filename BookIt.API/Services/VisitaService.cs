@@ -12,12 +12,14 @@ public class VisitaService : IVisitaService
     private readonly IVisitaRepository _visitaRepository;
     private readonly IUserRepository _userRepository;
     private readonly ApplicationDbContext _context;
+    private readonly IDisponibilidadService _disponibilidad;
 
-    public VisitaService(IVisitaRepository visitaRepository, IUserRepository userRepository, ApplicationDbContext context)
+    public VisitaService(IVisitaRepository visitaRepository, IUserRepository userRepository, ApplicationDbContext context, IDisponibilidadService disponibilidad)
     {
         _visitaRepository = visitaRepository;
         _userRepository = userRepository;
         _context = context;
+        _disponibilidad = disponibilidad;
     }
 
     public async Task<VisitaDto> CreateAsync(Guid currentUserId, CreateVisitaDto dto)
@@ -39,7 +41,9 @@ public class VisitaService : IVisitaService
         if (!service.Activo)
             throw new ArgumentException("El servicio no está activo.");
 
-        await EnsureSlotAvailableAsync(service.Id, fechaSlot);
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _disponibilidad.LockServicesAsync([service.Id]);
+        await _disponibilidad.EnsureSlotLibreAsync(service.Id, fechaSlot);
 
         var visita = new Visita
         {
@@ -53,6 +57,7 @@ public class VisitaService : IVisitaService
         };
 
         var created = await _visitaRepository.CreateAsync(visita);
+        await transaction.CommitAsync();
         created.Service = service;
         created.User = user;
 
@@ -113,41 +118,6 @@ public class VisitaService : IVisitaService
 
         _context.Visitas.Remove(visita);
         await _context.SaveChangesAsync();
-    }
-
-    private async Task EnsureSlotAvailableAsync(Guid serviceId, DateTime slot)
-    {
-        var hasVisit = await _context.Visitas.AnyAsync(v =>
-            v.ServiceId == serviceId &&
-            v.FechaHoraSolicitada == slot &&
-            (v.Estado == "Pendiente" || v.Estado == "Confirmada"));
-
-        if (hasVisit)
-            throw new ArgumentException("Ya existe una visita o reserva para ese horario.");
-
-        var hasUnconfirmedReserva = await _context.Reservas.AnyAsync(r =>
-            r.ServiceId == serviceId &&
-            r.FechaReservaCliente == slot &&
-            !r.Confirmada);
-
-        if (hasUnconfirmedReserva)
-            throw new ArgumentException("Ya existe una reserva pendiente para ese horario.");
-
-        var confirmedReservas = await _context.Reservas
-            .Where(r => r.ServiceId == serviceId && r.Confirmada)
-            .Select(r => new { r.FechaReservaCliente, r.HorasReservadas })
-            .ToListAsync();
-
-        var overlaps = confirmedReservas.Any(r =>
-        {
-            var end = r.HorasReservadas.HasValue
-                ? r.FechaReservaCliente.AddHours((double)r.HorasReservadas.Value)
-                : r.FechaReservaCliente.AddMinutes(30);
-            return slot >= r.FechaReservaCliente && slot < end;
-        });
-
-        if (overlaps)
-            throw new ArgumentException("El horario solicitado se solapa con una reserva confirmada.");
     }
 
     private static DateTime NormalizeToHalfHourSlot(DateTime value)

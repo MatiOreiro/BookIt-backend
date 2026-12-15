@@ -1,5 +1,6 @@
 using BookIt.API.Data;
 using BookIt.API.DTOs;
+using BookIt.API.Infrastructure;
 using BookIt.API.Models;
 using BookIt.API.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -9,12 +10,14 @@ namespace BookIt.API.Services;
 
 public class PropuestaService : IPropuestaService
 {
-    private const string ConflictoMessage = "Otra persona modificó la propuesta. Recargala para ver los cambios.";
+    internal const string ConflictoMessage = "Otra persona modificó la propuesta. Recargala para ver los cambios.";
     private readonly ApplicationDbContext _context;
+    private readonly IDisponibilidadService _disponibilidad;
 
-    public PropuestaService(ApplicationDbContext context)
+    public PropuestaService(ApplicationDbContext context, IDisponibilidadService disponibilidad)
     {
         _context = context;
+        _disponibilidad = disponibilidad;
     }
 
     public async Task<PropuestaDto> CreateAsync(Guid currentUserId, CreatePropuestaDto dto)
@@ -106,10 +109,12 @@ public class PropuestaService : IPropuestaService
         EditAsync(currentUserId, propuestaId, dto.Version, async propuesta =>
         {
             var item = GetItem(propuesta, itemId);
+            EnsureEditable(item);
             var service = await GetSelectableServiceAsync(propuesta, dto.ServiceId, debeSerSalon: item.EsSalon);
             item.Service = service;
             item.ServiceId = service.Id;
             item.PrecioReferencia = service.PrecioMinimo;
+            item.FechaRechazo = null;
         });
 
     public Task<PropuestaDto> RemoveItemAsync(Guid currentUserId, Guid propuestaId, Guid itemId, int version) =>
@@ -119,20 +124,51 @@ public class PropuestaService : IPropuestaService
             if (item.EsSalon)
                 throw new ArgumentException("El salón no se puede quitar. Podés reemplazarlo por otro.");
 
+            EnsureEditable(item);
             propuesta.Items.Remove(item);
             return Task.CompletedTask;
         });
 
     public async Task DeleteAsync(Guid currentUserId, Guid propuestaId)
     {
-        var propuesta = await _context.Propuestas.FirstOrDefaultAsync(p => p.Id == propuestaId)
+        var propuesta = await _context.Propuestas.AsNoTracking()
+            .Include(p => p.Items).ThenInclude(i => i.Reserva)
+            .FirstOrDefaultAsync(p => p.Id == propuestaId)
             ?? throw new KeyNotFoundException("Propuesta no encontrada.");
 
         if (propuesta.UserId != currentUserId)
             throw new UnauthorizedAccessException("No tenés permiso para eliminar esta propuesta.");
 
-        _context.Propuestas.Remove(propuesta);
-        await _context.SaveChangesAsync();
+        if (propuesta.Items.Any(i => i.GetEstado() == EstadoItem.Aceptado))
+            throw new ArgumentException("No se puede eliminar una propuesta con reservas aceptadas.");
+
+        var reservaIds = propuesta.Items.Where(i => i.ReservaId != null).Select(i => i.ReservaId!.Value).ToList();
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        await _disponibilidad.LockServicesAsync(propuesta.Items.Where(i => i.ReservaId != null).Select(i => i.ServiceId));
+
+        // Las condiciones cubren que un proveedor acepte o alguien edite mientras se elimina.
+        await _context.Reservas.Where(r => reservaIds.Contains(r.Id) && !r.Confirmada).ExecuteDeleteAsync();
+        var quedanReservas = await _context.Reservas.AnyAsync(r => reservaIds.Contains(r.Id));
+        var eliminadas = quedanReservas ? 0 : await _context.Propuestas
+            .Where(p => p.Id == propuestaId && p.Version == propuesta.Version)
+            .ExecuteDeleteAsync();
+        if (eliminadas == 0)
+            throw new InvalidOperationException(ConflictoMessage);
+
+        await transaction.CommitAsync();
+    }
+
+    private static void EnsureEditable(PropuestaItem item)
+    {
+        switch (item.GetEstado())
+        {
+            case EstadoItem.Solicitado:
+                throw new ArgumentException("Cancelá la solicitud antes de cambiar este elemento.");
+            case EstadoItem.Aceptado:
+                throw new ArgumentException("Este elemento ya está reservado y no se puede cambiar.");
+        }
     }
 
     /// <summary>Aplica un cambio solo si parte de la última versión, y sube la versión en el mismo guardado.</summary>
@@ -200,6 +236,7 @@ public class PropuestaService : IPropuestaService
     private IQueryable<Propuesta> PropuestasConDetalle() => _context.Propuestas
         .Include(p => p.User)
         .Include(p => p.Items).ThenInclude(i => i.Service).ThenInclude(s => s!.Vendor)
+        .Include(p => p.Items).ThenInclude(i => i.Reserva)
         .Include(p => p.Colaboradores).ThenInclude(c => c.User)
         .AsSplitQuery();
 
@@ -223,10 +260,13 @@ public class PropuestaService : IPropuestaService
             FechaCreacion = propuesta.FechaCreacion,
             Version = propuesta.Version,
             Rol = esDueno ? "dueño" : "colaborador",
+            Estado = propuesta.GetEstado().ToString(),
+            FechaEvento = propuesta.FechaEvento,
+            FechaFija = propuesta.TieneFechaFija(),
             DuenoNombre = propuesta.User?.Nombre ?? string.Empty,
             Salon = MapToItemDto(propuesta.Items.Single(i => i.EsSalon)),
             Servicios = propuesta.Items.Where(i => !i.EsSalon).OrderBy(i => i.FechaAgregado).ThenBy(i => i.Id).Select(MapToItemDto).ToList(),
-            TotalEstimado = propuesta.Items.Sum(i => i.Service!.PrecioMinimo),
+            TotalEstimado = propuesta.Items.Sum(i => MontoAceptado(i) ?? i.Service!.PrecioMinimo),
             ShareToken = esDueno ? propuesta.ShareToken : null,
             SolicitudesPendientes = esDueno ? propuesta.Colaboradores.Count(c => c.Estado == EstadoColaborador.Pendiente) : 0,
             Colaboradores = esDueno
@@ -241,6 +281,9 @@ public class PropuestaService : IPropuestaService
         };
     }
 
+    private static decimal? MontoAceptado(PropuestaItem item) =>
+        item.GetEstado() == EstadoItem.Aceptado ? item.Reserva!.MontoAcordado : null;
+
     private static PropuestaItemDto MapToItemDto(PropuestaItem item) => new()
     {
         ItemId = item.Id,
@@ -250,12 +293,15 @@ public class PropuestaService : IPropuestaService
         PrecioMinimo = item.Service.PrecioMinimo,
         PrecioReferencia = item.PrecioReferencia,
         Activo = item.Service.Activo,
+        Estado = item.GetEstado().ToString(),
+        Hora = item.Reserva == null ? null : HorarioUruguay.ToHoraLocal(item.Reserva.FechaReservaCliente),
+        MontoAcordado = MontoAceptado(item),
         VendorNombre = item.Service.Vendor?.Nombre,
         VendorEmail = item.Service.Vendor?.Email,
         VendorTelefono = item.Service.Vendor?.Telefono
     };
 
-    private static bool IsSalonTipo(string tipoServicio) =>
+    internal static bool IsSalonTipo(string tipoServicio) =>
         string.Equals(tipoServicio, "Salón", StringComparison.OrdinalIgnoreCase)
         || string.Equals(tipoServicio, "Salon", StringComparison.OrdinalIgnoreCase);
 }

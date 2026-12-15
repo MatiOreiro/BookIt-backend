@@ -9,6 +9,12 @@ public class PropuestaDto
 
     /// <summary>"dueño" o "colaborador", según quién consulta.</summary>
     public string Rol { get; set; } = string.Empty;
+    /// <summary>"Borrador", "Solicitada" o "Confirmada".</summary>
+    public string Estado { get; set; } = string.Empty;
+    public DateOnly? FechaEvento { get; set; }
+
+    /// <summary>Hay algo solicitado o aceptado, así que la fecha no se puede cambiar.</summary>
+    public bool FechaFija { get; set; }
     public string DuenoNombre { get; set; } = string.Empty;
     public PropuestaItemDto Salon { get; set; } = new();
     public List<PropuestaItemDto> Servicios { get; set; } = new();

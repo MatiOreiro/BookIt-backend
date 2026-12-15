@@ -915,6 +915,9 @@ namespace BookIt.API.Migrations
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateOnly?>("FechaEvento")
+                        .HasColumnType("date");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -977,11 +980,17 @@ namespace BookIt.API.Migrations
                     b.Property<DateTime>("FechaAgregado")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FechaRechazo")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal?>("PrecioReferencia")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
                     b.Property<Guid>("PropuestaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReservaId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ServiceId")
@@ -993,6 +1002,9 @@ namespace BookIt.API.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_PropuestaItems_UnSalon")
                         .HasFilter("\"EsSalon\"");
+
+                    b.HasIndex("ReservaId")
+                        .IsUnique();
 
                     b.HasIndex("ServiceId");
 
@@ -1416,6 +1428,11 @@ namespace BookIt.API.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("BookIt.API.Models.Reserva", "Reserva")
+                        .WithOne()
+                        .HasForeignKey("BookIt.API.Models.PropuestaItem", "ReservaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("BookIt.API.Models.Service", "Service")
                         .WithMany()
                         .HasForeignKey("ServiceId")
@@ -1423,6 +1440,8 @@ namespace BookIt.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Propuesta");
+
+                    b.Navigation("Reserva");
 
                     b.Navigation("Service");
                 });

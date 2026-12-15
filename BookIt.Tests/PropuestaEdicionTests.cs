@@ -192,11 +192,4 @@ public class PropuestaEdicionTests(ApiFixture api) : PropuestaTestBase(api)
             Assert.Equal(HttpStatusCode.BadRequest, (await Api.ClientFor(dueno.Id)
                 .PutAsJsonAsync($"/propuestas/{p.Id}", new { nombre, version = 1 })).StatusCode);
     }
-
-    private static async Task<PropuestaDto> OkAsync(Task<HttpResponseMessage> request)
-    {
-        var response = await request;
-        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
-        return (await response.Content.ReadFromJsonAsync<PropuestaDto>())!;
-    }
 }

@@ -83,10 +83,12 @@ public class ApiFixture : IAsyncLifetime
         return client;
     }
 
-    public async Task<T> DbAsync<T>(Func<ApplicationDbContext, Task<T>> action)
+    public Task<T> DbAsync<T>(Func<ApplicationDbContext, Task<T>> action) => WithAsync(action);
+
+    public async Task<T> WithAsync<TService, T>(Func<TService, Task<T>> action) where TService : notnull
     {
         using var scope = _factory.Services.CreateScope();
-        return await action(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+        return await action(scope.ServiceProvider.GetRequiredService<TService>());
     }
 
     public Task<User> CreateUserAsync(string nombre, string rol = "usuario") => DbAsync(async db =>
