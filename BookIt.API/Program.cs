@@ -150,6 +150,7 @@ builder.Services.AddHttpClient<IAssistantService, AssistantService>(client =>
     client.Timeout = TimeSpan.FromSeconds(20);
 });
 builder.Services.AddScoped<IPropuestaService, PropuestaService>();
+builder.Services.AddScoped<IPropuestaAccesoService, PropuestaAccesoService>();
 
 // ─── Controllers ─────────────────────────────────────────────────────────────
 builder.Services.AddControllers();

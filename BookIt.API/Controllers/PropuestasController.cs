@@ -12,10 +12,12 @@ namespace BookIt.API.Controllers;
 public class PropuestasController : ControllerBase
 {
     private readonly IPropuestaService _propuestaService;
+    private readonly IPropuestaAccesoService _accesoService;
 
-    public PropuestasController(IPropuestaService propuestaService)
+    public PropuestasController(IPropuestaService propuestaService, IPropuestaAccesoService accesoService)
     {
         _propuestaService = propuestaService;
+        _accesoService = accesoService;
     }
 
     [HttpPost]
@@ -118,6 +120,70 @@ public class PropuestasController : ControllerBase
             return Unauthorized();
 
         await _propuestaService.DeleteAsync(currentUserId.Value, id);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/link")]
+    [Authorize]
+    public async Task<IActionResult> CreateLink(Guid id, [FromQuery] bool renovar = false)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(new { shareToken = await _accesoService.GetOrCreateLinkAsync(currentUserId.Value, id, renovar) });
+    }
+
+    [HttpDelete("{id:guid}/link")]
+    [Authorize]
+    public async Task<IActionResult> DisableLink(Guid id)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        await _accesoService.DisableLinkAsync(currentUserId.Value, id);
+        return NoContent();
+    }
+
+    [HttpGet("compartida/{token}")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(PropuestaCompartidaDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetShared(string token) =>
+        Ok(await _accesoService.GetSharedAsync(token, GetCurrentUserId()));
+
+    [HttpPost("compartida/{token}/solicitar-acceso")]
+    [Authorize]
+    public async Task<IActionResult> RequestAccess(string token)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(new { miAcceso = await _accesoService.RequestAccessAsync(token, currentUserId.Value) });
+    }
+
+    [HttpPut("{id:guid}/colaboradores/{userId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> ResolveCollaborator(Guid id, Guid userId, [FromBody] ResolverColaboradorDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        await _accesoService.ResolveRequestAsync(currentUserId.Value, id, userId, dto.Aceptar);
+        return Ok(await _propuestaService.GetByIdAsync(currentUserId.Value, id));
+    }
+
+    [HttpDelete("{id:guid}/colaboradores/{userId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> RemoveCollaborator(Guid id, Guid userId)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        await _accesoService.RemoveCollaboratorAsync(currentUserId.Value, id, userId);
         return NoContent();
     }
 
