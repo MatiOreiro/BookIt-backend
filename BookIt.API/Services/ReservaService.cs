@@ -14,17 +14,20 @@ public class ReservaService : IReservaService
     private readonly IVisitaRepository _visitaRepository;
     private readonly IUserRepository _userRepository;
     private readonly ApplicationDbContext _context;
+    private readonly IDisponibilidadService _disponibilidad;
 
     public ReservaService(
         IReservaRepository reservaRepository,
         IVisitaRepository visitaRepository,
         IUserRepository userRepository,
-        ApplicationDbContext context)
+        ApplicationDbContext context,
+        IDisponibilidadService disponibilidad)
     {
         _reservaRepository = reservaRepository;
         _visitaRepository = visitaRepository;
         _userRepository = userRepository;
         _context = context;
+        _disponibilidad = disponibilidad;
     }
 
     public async Task<ReservaDto> CreateAsync(Guid currentUserId, CreateReservaDto dto)
@@ -46,7 +49,9 @@ public class ReservaService : IReservaService
         if (!service.Activo)
             throw new ArgumentException("El servicio no está activo.");
 
-        await EnsureSlotNotInConfirmedRangeAsync(service.Id, fechaSlot);
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _disponibilidad.LockServicesAsync([service.Id]);
+        await _disponibilidad.EnsureSlotLibreAsync(service.Id, fechaSlot);
 
         var reserva = new Reserva
         {
@@ -57,6 +62,7 @@ public class ReservaService : IReservaService
         };
 
         var created = await _reservaRepository.CreateAsync(reserva);
+        await transaction.CommitAsync();
         created.Service = service;
         created.User = user;
 
@@ -98,7 +104,9 @@ public class ReservaService : IReservaService
         var rawFecha = dto.FechaReservaCliente ?? visita.FechaHoraSolicitada;
         var slot = NormalizeToHalfHourSlot(rawFecha);
 
-        await EnsureSlotNotInConfirmedRangeAsync(visita.ServiceId, slot, visita.Id);
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _disponibilidad.LockServicesAsync([visita.ServiceId]);
+        await _disponibilidad.EnsureSlotLibreAsync(visita.ServiceId, slot, visita.Id);
 
         var hasOtherVisit = await _context.Visitas.AnyAsync(v =>
             v.ServiceId == visita.ServiceId &&
@@ -126,6 +134,7 @@ public class ReservaService : IReservaService
 
         var created = await _reservaRepository.CreateAsync(reserva);
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return MapToDto(created);
     }
@@ -196,44 +205,6 @@ public class ReservaService : IReservaService
 
         _context.Reservas.Remove(reserva);
         await _context.SaveChangesAsync();
-    }
-
-    // Checks that the given slot does not fall inside any confirmed reservation's time range.
-    // Reservations without HorasReservadas block only their exact 30-min start slot.
-    private async Task EnsureSlotNotInConfirmedRangeAsync(Guid serviceId, DateTime slot, Guid? excludeVisitaId = null)
-    {
-        var hasVisita = await _context.Visitas.AnyAsync(v =>
-            v.ServiceId == serviceId &&
-            v.FechaHoraSolicitada == slot &&
-            (v.Estado == "Pendiente" || v.Estado == "Confirmada") &&
-            (excludeVisitaId == null || v.Id != excludeVisitaId));
-
-        if (hasVisita)
-            throw new ArgumentException("Ya existe una visita o reserva para ese horario.");
-
-        var hasUnconfirmedReserva = await _context.Reservas.AnyAsync(r =>
-            r.ServiceId == serviceId &&
-            r.FechaReservaCliente == slot &&
-            !r.Confirmada);
-
-        if (hasUnconfirmedReserva)
-            throw new ArgumentException("Ya existe una reserva pendiente para ese horario.");
-
-        var confirmedReservas = await _context.Reservas
-            .Where(r => r.ServiceId == serviceId && r.Confirmada)
-            .Select(r => new { r.FechaReservaCliente, r.HorasReservadas })
-            .ToListAsync();
-
-        var overlaps = confirmedReservas.Any(r =>
-        {
-            var end = r.HorasReservadas.HasValue
-                ? r.FechaReservaCliente.AddHours((double)r.HorasReservadas.Value)
-                : r.FechaReservaCliente.AddMinutes(30);
-            return slot >= r.FechaReservaCliente && slot < end;
-        });
-
-        if (overlaps)
-            throw new ArgumentException("El horario solicitado se solapa con una reserva confirmada.");
     }
 
     // Checks that [start, start+hours) does not overlap any other confirmed reservation's range.
