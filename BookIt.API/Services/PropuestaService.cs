@@ -3,11 +3,13 @@ using BookIt.API.DTOs;
 using BookIt.API.Models;
 using BookIt.API.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace BookIt.API.Services;
 
 public class PropuestaService : IPropuestaService
 {
+    private const string ConflictoMessage = "Otra persona modificó la propuesta. Recargala para ver los cambios.";
     private readonly ApplicationDbContext _context;
 
     public PropuestaService(ApplicationDbContext context)
@@ -86,6 +88,41 @@ public class PropuestaService : IPropuestaService
     public async Task<PropuestaDto> GetByIdAsync(Guid currentUserId, Guid propuestaId) =>
         MapToDto(await GetForMemberAsync(currentUserId, propuestaId), currentUserId);
 
+    public Task<PropuestaDto> RenameAsync(Guid currentUserId, Guid propuestaId, RenamePropuestaDto dto) =>
+        EditAsync(currentUserId, propuestaId, dto.Version, propuesta =>
+        {
+            propuesta.Nombre = dto.Nombre.Trim();
+            return Task.CompletedTask;
+        });
+
+    public Task<PropuestaDto> AddItemAsync(Guid currentUserId, Guid propuestaId, PropuestaItemInputDto dto) =>
+        EditAsync(currentUserId, propuestaId, dto.Version, async propuesta =>
+        {
+            var service = await GetSelectableServiceAsync(propuesta, dto.ServiceId, debeSerSalon: false);
+            propuesta.Items.Add(NewItem(service, esSalon: false, DateTime.UtcNow));
+        });
+
+    public Task<PropuestaDto> ReplaceItemAsync(Guid currentUserId, Guid propuestaId, Guid itemId, PropuestaItemInputDto dto) =>
+        EditAsync(currentUserId, propuestaId, dto.Version, async propuesta =>
+        {
+            var item = GetItem(propuesta, itemId);
+            var service = await GetSelectableServiceAsync(propuesta, dto.ServiceId, debeSerSalon: item.EsSalon);
+            item.Service = service;
+            item.ServiceId = service.Id;
+            item.PrecioReferencia = service.PrecioMinimo;
+        });
+
+    public Task<PropuestaDto> RemoveItemAsync(Guid currentUserId, Guid propuestaId, Guid itemId, int version) =>
+        EditAsync(currentUserId, propuestaId, version, propuesta =>
+        {
+            var item = GetItem(propuesta, itemId);
+            if (item.EsSalon)
+                throw new ArgumentException("El salón no se puede quitar. Podés reemplazarlo por otro.");
+
+            propuesta.Items.Remove(item);
+            return Task.CompletedTask;
+        });
+
     public async Task DeleteAsync(Guid currentUserId, Guid propuestaId)
     {
         var propuesta = await _context.Propuestas.FirstOrDefaultAsync(p => p.Id == propuestaId)
@@ -96,6 +133,54 @@ public class PropuestaService : IPropuestaService
 
         _context.Propuestas.Remove(propuesta);
         await _context.SaveChangesAsync();
+    }
+
+    /// <summary>Aplica un cambio solo si parte de la última versión, y sube la versión en el mismo guardado.</summary>
+    private async Task<PropuestaDto> EditAsync(Guid userId, Guid propuestaId, int version, Func<Propuesta, Task> change)
+    {
+        var propuesta = await GetForMemberAsync(userId, propuestaId);
+        if (propuesta.Version != version)
+            throw new InvalidOperationException(ConflictoMessage);
+
+        await change(propuesta);
+        propuesta.Version++;
+
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
+            || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new InvalidOperationException(ConflictoMessage);
+        }
+
+        return MapToDto(propuesta, userId);
+    }
+
+    private static PropuestaItem GetItem(Propuesta propuesta, Guid itemId) =>
+        propuesta.Items.FirstOrDefault(i => i.Id == itemId)
+            ?? throw new KeyNotFoundException("El elemento no está en la propuesta.");
+
+    private async Task<Service> GetSelectableServiceAsync(Propuesta propuesta, Guid serviceId, bool debeSerSalon)
+    {
+        var service = await _context.Services
+            .Include(s => s.Vendor)
+            .FirstOrDefaultAsync(s => s.Id == serviceId)
+            ?? throw new KeyNotFoundException("Servicio no encontrado.");
+
+        if (IsSalonTipo(service.TipoServicio) != debeSerSalon)
+            throw new ArgumentException(debeSerSalon
+                ? "Solo podés reemplazar el salón por otro salón."
+                : "La propuesta ya tiene un salón. Reemplazalo en lugar de agregar otro.");
+
+        if (!service.Activo)
+            throw new ArgumentException("El servicio indicado no está activo.");
+
+        if (propuesta.Items.Any(i => i.ServiceId == serviceId))
+            throw new ArgumentException("Ese servicio ya está en la propuesta.");
+
+        return service;
     }
 
     /// <summary>Carga la propuesta si el usuario es el dueño o un colaborador aceptado.</summary>
@@ -121,6 +206,7 @@ public class PropuestaService : IPropuestaService
     private static PropuestaItem NewItem(Service service, bool esSalon, DateTime fecha) => new()
     {
         ServiceId = service.Id,
+        Service = service,
         EsSalon = esSalon,
         PrecioReferencia = service.PrecioMinimo,
         FechaAgregado = fecha

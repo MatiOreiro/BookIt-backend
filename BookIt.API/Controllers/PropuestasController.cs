@@ -56,6 +56,58 @@ public class PropuestasController : ControllerBase
         return Ok(await _propuestaService.GetByIdAsync(currentUserId.Value, id));
     }
 
+    [HttpPut("{id:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Rename(Guid id, [FromBody] RenamePropuestaDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.RenameAsync(currentUserId.Value, id, dto));
+    }
+
+    [HttpPost("{id:guid}/items")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> AddItem(Guid id, [FromBody] PropuestaItemInputDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.AddItemAsync(currentUserId.Value, id, dto));
+    }
+
+    [HttpPut("{id:guid}/items/{itemId:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReplaceItem(Guid id, Guid itemId, [FromBody] PropuestaItemInputDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.ReplaceItemAsync(currentUserId.Value, id, itemId, dto));
+    }
+
+    [HttpDelete("{id:guid}/items/{itemId:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RemoveItem(Guid id, Guid itemId, [FromQuery] int version)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _propuestaService.RemoveItemAsync(currentUserId.Value, id, itemId, version));
+    }
+
     [HttpDelete("{id:guid}")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
