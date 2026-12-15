@@ -57,3 +57,5 @@ TestResult.xml
 nunit-*.xml
 
 /postman
+# PostgreSQL local de desarrollo y pruebas
+.localdb/

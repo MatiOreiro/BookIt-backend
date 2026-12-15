@@ -51,7 +51,14 @@ Infrastructure/ # Bootstrapping (carga de .env, seed de datos, resolución de co
 
 ## 🧪 Testing
 
-No hay proyecto de tests en la solución (`BookIt-backend.sln` solo incluye `BookIt.API` y una herramienta de migraciones). Los 94 casos de prueba del proyecto (CP-01 a CP-94) están documentados en una planilla Excel, no como una suite automatizada — ver detalle en el [README del frontend](https://github.com/MatiOreiro/BookIt-frontend).
+`BookIt.Tests` prueba la API real contra un PostgreSQL local aislado (requiere los binarios de PostgreSQL; si no están en `C:\Program Files\PostgreSQL\18\bin`, definir `PG_BIN`):
+
+```bash
+bash scripts/db-local.sh start
+dotnet test BookIt.Tests
+```
+
+Los 94 casos de prueba del proyecto (CP-01 a CP-94) están documentados aparte en una planilla Excel — ver detalle en el [README del frontend](https://github.com/MatiOreiro/BookIt-frontend).
 
 ## ⚙️ Cómo correrlo localmente
 
@@ -79,6 +86,14 @@ dotnet run --project BookIt.API
 ```
 
 Las migraciones de EF Core se aplican automáticamente al iniciar la app (`context.Database.MigrateAsync()` en `Bootstrapper.cs`), junto con un seed de categorías de evento fijas (Boda, Cumpleaños de XV, Cumpleaños, Evento corporativo, Bautismo, Graduación, Baile) si todavía no existen en la base.
+
+> ⚠️ Como la base es compartida con producción, correr así una rama con migraciones nuevas **modifica producción**. Para desarrollar, usar la base local aislada:
+
+```bash
+bash scripts/db-local.sh start   # PostgreSQL en 127.0.0.1:55432
+bash scripts/api-local.sh        # API en http://localhost:5062, sin leer .env
+bash scripts/db-local.sh stop
+```
 
 ## 👤 Autores
 
