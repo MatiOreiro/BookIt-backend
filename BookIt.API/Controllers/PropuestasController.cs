@@ -13,11 +13,16 @@ public class PropuestasController : ControllerBase
 {
     private readonly IPropuestaService _propuestaService;
     private readonly IPropuestaAccesoService _accesoService;
+    private readonly IPropuestaReservaService _reservaService;
 
-    public PropuestasController(IPropuestaService propuestaService, IPropuestaAccesoService accesoService)
+    public PropuestasController(
+        IPropuestaService propuestaService,
+        IPropuestaAccesoService accesoService,
+        IPropuestaReservaService reservaService)
     {
         _propuestaService = propuestaService;
         _accesoService = accesoService;
+        _reservaService = reservaService;
     }
 
     [HttpPost]
@@ -185,6 +190,45 @@ public class PropuestasController : ControllerBase
 
         await _accesoService.RemoveCollaboratorAsync(currentUserId.Value, id, userId);
         return NoContent();
+    }
+
+    [HttpPost("{id:guid}/verificar")]
+    [Authorize]
+    [ProducesResponseType(typeof(VerificacionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Verify(Guid id, [FromBody] ReservarPropuestaDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _reservaService.VerificarAsync(currentUserId.Value, id, dto));
+    }
+
+    [HttpPost("{id:guid}/reservar")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Reserve(Guid id, [FromBody] ReservarPropuestaDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _reservaService.ReservarAsync(currentUserId.Value, id, dto));
+    }
+
+    [HttpDelete("{id:guid}/items/{itemId:guid}/solicitud")]
+    [Authorize]
+    [ProducesResponseType(typeof(PropuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelRequest(Guid id, Guid itemId, [FromQuery] int version)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _reservaService.CancelarSolicitudAsync(currentUserId.Value, id, itemId, version));
     }
 
     private Guid? GetCurrentUserId()

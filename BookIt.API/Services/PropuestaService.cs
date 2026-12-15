@@ -10,7 +10,7 @@ namespace BookIt.API.Services;
 
 public class PropuestaService : IPropuestaService
 {
-    private const string ConflictoMessage = "Otra persona modificó la propuesta. Recargala para ver los cambios.";
+    internal const string ConflictoMessage = "Otra persona modificó la propuesta. Recargala para ver los cambios.";
     private readonly ApplicationDbContext _context;
 
     public PropuestaService(ApplicationDbContext context)
@@ -297,7 +297,7 @@ public class PropuestaService : IPropuestaService
         VendorTelefono = item.Service.Vendor?.Telefono
     };
 
-    private static bool IsSalonTipo(string tipoServicio) =>
+    internal static bool IsSalonTipo(string tipoServicio) =>
         string.Equals(tipoServicio, "Salón", StringComparison.OrdinalIgnoreCase)
         || string.Equals(tipoServicio, "Salon", StringComparison.OrdinalIgnoreCase);
 }

@@ -152,6 +152,7 @@ builder.Services.AddHttpClient<IAssistantService, AssistantService>(client =>
 });
 builder.Services.AddScoped<IPropuestaService, PropuestaService>();
 builder.Services.AddScoped<IPropuestaAccesoService, PropuestaAccesoService>();
+builder.Services.AddScoped<IPropuestaReservaService, PropuestaReservaService>();
 
 // ─── Controllers ─────────────────────────────────────────────────────────────
 builder.Services.AddControllers();
