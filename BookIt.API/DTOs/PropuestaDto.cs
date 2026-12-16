@@ -22,6 +22,7 @@ public class PropuestaDto
 
     // Solo para el dueño
     public string? ShareToken { get; set; }
+    public bool TieneInvitacion { get; set; }
     public int SolicitudesPendientes { get; set; }
     public List<ColaboradorDto> Colaboradores { get; set; } = new();
 }

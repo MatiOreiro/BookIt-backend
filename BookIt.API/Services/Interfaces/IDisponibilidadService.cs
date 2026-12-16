@@ -11,8 +11,8 @@ public interface IDisponibilidadService
     Task<string?> GetMotivoNoDisponibleAsync(Service service, DateTime slotUtc);
 
     /// <summary>
-    /// Impide que otro pedido tome horarios de estos servicios hasta terminar la transacción, que ya debe estar abierta.
-    /// Hay que llamarlo antes de verificar el horario.
+    /// Hace que los pedidos sobre los mismos servicios (o invitaciones) se resuelvan de a uno hasta terminar
+    /// la transacción, que ya debe estar abierta. Hay que llamarlo antes de leer lo que se va a verificar.
     /// </summary>
-    Task LockServicesAsync(IEnumerable<Guid> serviceIds);
+    Task LockAsync(IEnumerable<Guid> ids);
 }

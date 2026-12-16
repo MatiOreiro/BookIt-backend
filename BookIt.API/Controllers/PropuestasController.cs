@@ -14,15 +14,18 @@ public class PropuestasController : ControllerBase
     private readonly IPropuestaService _propuestaService;
     private readonly IPropuestaAccesoService _accesoService;
     private readonly IPropuestaReservaService _reservaService;
+    private readonly IInvitacionService _invitacionService;
 
     public PropuestasController(
         IPropuestaService propuestaService,
         IPropuestaAccesoService accesoService,
-        IPropuestaReservaService reservaService)
+        IPropuestaReservaService reservaService,
+        IInvitacionService invitacionService)
     {
         _propuestaService = propuestaService;
         _accesoService = accesoService;
         _reservaService = reservaService;
+        _invitacionService = invitacionService;
     }
 
     [HttpPost]
@@ -229,6 +232,54 @@ public class PropuestasController : ControllerBase
             return Unauthorized();
 
         return Ok(await _reservaService.CancelarSolicitudAsync(currentUserId.Value, id, itemId, version));
+    }
+
+    [HttpGet("{id:guid}/invitacion")]
+    [Authorize]
+    [ProducesResponseType(typeof(PanelInvitacionDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetInvitation(Guid id)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _invitacionService.GetPanelAsync(currentUserId.Value, id));
+    }
+
+    [HttpPost("{id:guid}/invitacion")]
+    [Authorize]
+    [ProducesResponseType(typeof(PanelInvitacionDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateInvitation(Guid id, [FromQuery] bool renovar = false)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _invitacionService.GetOrCreateAsync(currentUserId.Value, id, renovar));
+    }
+
+    [HttpPut("{id:guid}/invitacion")]
+    [Authorize]
+    [ProducesResponseType(typeof(PanelInvitacionDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateInvitation(Guid id, [FromBody] CambiarInvitacionDto dto)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        return Ok(await _invitacionService.SetAbiertaAsync(currentUserId.Value, id, dto.Abierta));
+    }
+
+    [HttpDelete("{id:guid}/invitacion/respuestas/{respuestaId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> RemoveInvitationReply(Guid id, Guid respuestaId)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized();
+
+        await _invitacionService.RemoveRespuestaAsync(currentUserId.Value, id, respuestaId);
+        return NoContent();
     }
 
     private Guid? GetCurrentUserId()

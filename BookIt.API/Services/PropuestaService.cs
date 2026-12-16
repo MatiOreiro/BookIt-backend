@@ -146,7 +146,7 @@ public class PropuestaService : IPropuestaService
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        await _disponibilidad.LockServicesAsync(propuesta.Items.Where(i => i.ReservaId != null).Select(i => i.ServiceId));
+        await _disponibilidad.LockAsync(propuesta.Items.Where(i => i.ReservaId != null).Select(i => i.ServiceId));
 
         // Las condiciones cubren que un proveedor acepte o alguien edite mientras se elimina.
         await _context.Reservas.Where(r => reservaIds.Contains(r.Id) && !r.Confirmada).ExecuteDeleteAsync();
@@ -235,6 +235,7 @@ public class PropuestaService : IPropuestaService
 
     private IQueryable<Propuesta> PropuestasConDetalle() => _context.Propuestas
         .Include(p => p.User)
+        .Include(p => p.Invitacion)
         .Include(p => p.Items).ThenInclude(i => i.Service).ThenInclude(s => s!.Vendor)
         .Include(p => p.Items).ThenInclude(i => i.Reserva)
         .Include(p => p.Colaboradores).ThenInclude(c => c.User)
@@ -268,6 +269,7 @@ public class PropuestaService : IPropuestaService
             Servicios = propuesta.Items.Where(i => !i.EsSalon).OrderBy(i => i.FechaAgregado).ThenBy(i => i.Id).Select(MapToItemDto).ToList(),
             TotalEstimado = propuesta.Items.Sum(i => MontoAceptado(i) ?? i.Service!.PrecioMinimo),
             ShareToken = esDueno ? propuesta.ShareToken : null,
+            TieneInvitacion = esDueno && propuesta.Invitacion != null,
             SolicitudesPendientes = esDueno ? propuesta.Colaboradores.Count(c => c.Estado == EstadoColaborador.Pendiente) : 0,
             Colaboradores = esDueno
                 ? propuesta.Colaboradores.OrderBy(c => c.FechaSolicitud).Select(c => new ColaboradorDto

@@ -42,7 +42,7 @@ public class VisitaService : IVisitaService
             throw new ArgumentException("El servicio no está activo.");
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
-        await _disponibilidad.LockServicesAsync([service.Id]);
+        await _disponibilidad.LockAsync([service.Id]);
         await _disponibilidad.EnsureSlotLibreAsync(service.Id, fechaSlot);
 
         var visita = new Visita

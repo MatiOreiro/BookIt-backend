@@ -71,7 +71,7 @@ public class PropuestaReservaService : IPropuestaReservaService
             .Where(i => i.PropuestaId == propuestaId)
             .Select(i => i.ServiceId)
             .ToListAsync();
-        await _disponibilidad.LockServicesAsync(bloqueados);
+        await _disponibilidad.LockAsync(bloqueados);
 
         var (propuesta, pedidos) = await LoadPedidosAsync(ownerId, propuestaId, dto);
         if (pedidos.Any(p => !bloqueados.Contains(p.Item.ServiceId)))
@@ -118,7 +118,7 @@ public class PropuestaReservaService : IPropuestaReservaService
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        await _disponibilidad.LockServicesAsync([item.ServiceId]);
+        await _disponibilidad.LockAsync([item.ServiceId]);
 
         var canceladas = await _context.Reservas.Where(r => r.Id == item.ReservaId && !r.Confirmada).ExecuteDeleteAsync();
         if (canceladas == 0)

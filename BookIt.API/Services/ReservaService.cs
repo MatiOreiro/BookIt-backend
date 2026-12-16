@@ -50,7 +50,7 @@ public class ReservaService : IReservaService
             throw new ArgumentException("El servicio no está activo.");
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
-        await _disponibilidad.LockServicesAsync([service.Id]);
+        await _disponibilidad.LockAsync([service.Id]);
         await _disponibilidad.EnsureSlotLibreAsync(service.Id, fechaSlot);
 
         var reserva = new Reserva
@@ -105,7 +105,7 @@ public class ReservaService : IReservaService
         var slot = NormalizeToHalfHourSlot(rawFecha);
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
-        await _disponibilidad.LockServicesAsync([visita.ServiceId]);
+        await _disponibilidad.LockAsync([visita.ServiceId]);
         await _disponibilidad.EnsureSlotLibreAsync(visita.ServiceId, slot, visita.Id);
 
         var hasOtherVisit = await _context.Visitas.AnyAsync(v =>
@@ -192,7 +192,7 @@ public class ReservaService : IReservaService
     {
         // El cliente puede estar cancelando la misma solicitud: se resuelve de a una.
         await using var transaction = await _context.Database.BeginTransactionAsync();
-        await _disponibilidad.LockServicesAsync(
+        await _disponibilidad.LockAsync(
             await _context.Reservas.Where(r => r.Id == reservaId).Select(r => r.ServiceId).ToListAsync());
 
         var reserva = await _context.Reservas

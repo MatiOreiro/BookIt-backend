@@ -872,6 +872,131 @@ namespace BookIt.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BookIt.API.Models.Invitacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Abierta")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PropuestaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropuestaId")
+                        .IsUnique();
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("Invitaciones");
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.InvitacionApertura", b =>
+                {
+                    b.Property<Guid>("InvitacionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VisitanteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("InvitacionId", "VisitanteId");
+
+                    b.ToTable("InvitacionAperturas");
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.InvitacionPersona", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Celiaco")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EsTitular")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NoAlcohol")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Otra")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("RespuestaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Vegano")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Vegetariano")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RespuestaId");
+
+                    b.ToTable("InvitacionPersonas");
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.InvitacionRespuesta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Asiste")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("EnvioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("FechaActualizacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaRespuesta")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InvitacionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique();
+
+                    b.HasIndex("InvitacionId", "EnvioId")
+                        .IsUnique();
+
+                    b.ToTable("InvitacionRespuestas");
+                });
+
             modelBuilder.Entity("BookIt.API.Models.Pago", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1379,6 +1504,46 @@ namespace BookIt.API.Migrations
                     b.Navigation("Departamento");
                 });
 
+            modelBuilder.Entity("BookIt.API.Models.Invitacion", b =>
+                {
+                    b.HasOne("BookIt.API.Models.Propuesta", "Propuesta")
+                        .WithOne("Invitacion")
+                        .HasForeignKey("BookIt.API.Models.Invitacion", "PropuestaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Propuesta");
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.InvitacionApertura", b =>
+                {
+                    b.HasOne("BookIt.API.Models.Invitacion", null)
+                        .WithMany("Aperturas")
+                        .HasForeignKey("InvitacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.InvitacionPersona", b =>
+                {
+                    b.HasOne("BookIt.API.Models.InvitacionRespuesta", null)
+                        .WithMany("Personas")
+                        .HasForeignKey("RespuestaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.InvitacionRespuesta", b =>
+                {
+                    b.HasOne("BookIt.API.Models.Invitacion", "Invitacion")
+                        .WithMany("Respuestas")
+                        .HasForeignKey("InvitacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Invitacion");
+                });
+
             modelBuilder.Entity("BookIt.API.Models.Pago", b =>
                 {
                     b.HasOne("BookIt.API.Models.Reserva", "Reserva")
@@ -1606,9 +1771,23 @@ namespace BookIt.API.Migrations
                     b.Navigation("ServiceEventCategories");
                 });
 
+            modelBuilder.Entity("BookIt.API.Models.Invitacion", b =>
+                {
+                    b.Navigation("Aperturas");
+
+                    b.Navigation("Respuestas");
+                });
+
+            modelBuilder.Entity("BookIt.API.Models.InvitacionRespuesta", b =>
+                {
+                    b.Navigation("Personas");
+                });
+
             modelBuilder.Entity("BookIt.API.Models.Propuesta", b =>
                 {
                     b.Navigation("Colaboradores");
+
+                    b.Navigation("Invitacion");
 
                     b.Navigation("Items");
                 });
