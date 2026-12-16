@@ -78,6 +78,7 @@ public class InvitacionPublicaTests(ApiFixture api) : InvitacionTestBase(api)
 
         foreach (var dto in new[]
         {
+            new ResponderDto { EnvioId = Guid.NewGuid(), Asiste = true, Personas = [null!] }, Voy("Car\0la"),
             Voy(), Voy(" "), Voy("Carla", ""), Voy(new string('a', 101)), conflicto, otraLarga, noVaAcompanado, sinEnvio,
             Voy(Enumerable.Range(0, 12).Select(i => $"P{i}").ToArray())
         })
@@ -158,7 +159,15 @@ public class InvitacionPublicaTests(ApiFixture api) : InvitacionTestBase(api)
         var (dueno, p, token) = await CrearInvitacionAsync();
         var codigo = await CodigoAsync(token, Voy("Carla"));
 
+        var clave = (await PublicaAsync(token)).Clave;
+
         var nuevo = (await PanelAsync(Api.ClientFor(dueno.Id).PostAsync($"/propuestas/{p.Id}/invitacion?renovar=true", null))).Token!;
+
+        // El navegador reconoce la invitación aunque cambie el link, y así no invita a responder dos veces.
+        Assert.Equal(clave, (await PublicaAsync(nuevo)).Clave);
+        Assert.Equal(clave, (await MiRespuestaAsync(codigo)).Invitacion.Clave);
+        var (_, _, otroToken) = await CrearInvitacionAsync();
+        Assert.NotEqual(clave, (await PublicaAsync(otroToken)).Clave);
 
         await AssertNoDisponibleAsync($"/invitaciones/{token}");
         Assert.Equal(HttpStatusCode.NotFound, (await ResponderAsync(token, Voy("X"))).StatusCode);
@@ -195,6 +204,25 @@ public class InvitacionPublicaTests(ApiFixture api) : InvitacionTestBase(api)
         Assert.All(respuestas, r => Assert.Equal(HttpStatusCode.NoContent, r.StatusCode));
         Assert.Equal(2, (await VerPanelAsync(dueno.Id, p.Id)).Aperturas);
     }
+
+    [Fact]
+    public async Task Aperturas_tienen_un_maximo()
+    {
+        var (dueno, p, token) = await CrearInvitacionAsync();
+        await Api.DbAsync(db => db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "InvitacionAperturas" ("InvitacionId", "VisitanteId", "Fecha")
+            SELECT i."Id", gen_random_uuid(), now() FROM "Invitaciones" i, generate_series(1, 4999) WHERE i."Token" = {token}
+            """));
+
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.NoContent, (await Api.ClientFor(null)
+                .PostAsJsonAsync($"/invitaciones/{token}/apertura", new { visitanteId = Guid.NewGuid() })).StatusCode);
+
+        Assert.Equal(5000, (await VerPanelAsync(dueno.Id, p.Id)).Aperturas);
+    }
+
+    private async Task<InvitacionPublicaDto> PublicaAsync(string token) =>
+        (await Api.ClientFor(null).GetFromJsonAsync<InvitacionPublicaDto>($"/invitaciones/{token}"))!;
 
     private async Task<MiRespuestaDto> MiRespuestaAsync(string codigo) =>
         (await Api.ClientFor(null).GetFromJsonAsync<MiRespuestaDto>($"/invitaciones/respuestas/{codigo}"))!;

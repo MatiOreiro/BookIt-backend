@@ -33,6 +33,9 @@ public class PanelInvitacionDto
     /// <summary>Código del link general. Null si la invitación todavía no se creó.</summary>
     public string? Token { get; set; }
     public string Estado { get; set; } = string.Empty;
+
+    /// <summary>Lo que eligió el dueño, aunque la invitación esté en pausa o finalizada.</summary>
+    public bool Abierta { get; set; }
     public int Aperturas { get; set; }
     public int Aceptaron { get; set; }
     public int NoVan { get; set; }
@@ -61,6 +64,8 @@ public class CambiarInvitacionDto
 
 public class InvitacionPublicaDto
 {
+    /// <summary>Identifica la invitación en el navegador aunque se renueve el link. No da acceso a nada.</summary>
+    public string Clave { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public string Organizador { get; set; } = string.Empty;
     public DateOnly? Fecha { get; set; }

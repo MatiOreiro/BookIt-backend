@@ -47,6 +47,7 @@ public class InvitacionService : IInvitacionService
             .ToHashSet();
 
         panel.Token = invitacion.Token;
+        panel.Abierta = invitacion.Abierta;
         panel.Estado = invitacion.GetEstado(DateTime.UtcNow).ToString();
         panel.Aperturas = await _context.InvitacionAperturas.CountAsync(a => a.InvitacionId == invitacion.Id);
         panel.Aceptaron = respuestas.Count(r => r.Asiste);

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BookIt.API.Data;
 using BookIt.API.DTOs;
 using BookIt.API.Infrastructure;
@@ -10,6 +11,7 @@ namespace BookIt.API.Services;
 public class InvitacionPublicaService : IInvitacionPublicaService
 {
     private const int MaxPersonas = 1000;
+    private const int MaxAperturas = 5000;
     private readonly ApplicationDbContext _context;
     private readonly IDisponibilidadService _disponibilidad;
 
@@ -33,6 +35,10 @@ public class InvitacionPublicaService : IInvitacionPublicaService
             return;
         if (visitanteId == Guid.Empty)
             throw new ArgumentException("Falta el identificador del navegador.");
+
+        // El link es público: sin un máximo, cualquiera podría llenar la tabla.
+        if (await _context.InvitacionAperturas.CountAsync(a => a.InvitacionId == invitacion.Id) >= MaxAperturas)
+            return;
 
         await _context.Database.ExecuteSqlAsync($"""
             INSERT INTO "InvitacionAperturas" ("InvitacionId", "VisitanteId", "Fecha")
@@ -134,6 +140,8 @@ public class InvitacionPublicaService : IInvitacionPublicaService
 
     private static List<InvitacionPersona> BuildPersonas(ResponderDto dto)
     {
+        if (dto.Personas.Any(p => p is null || TieneControl(p.Nombre) || TieneControl(p.Otra)))
+            throw new ArgumentException("Hay datos con caracteres no válidos.");
         if (!dto.Asiste && dto.Personas.Count > 1)
             throw new ArgumentException("Si no vas, no podés sumar acompañantes.");
         if (dto.Personas.Any(p => p is { Vegetariano: true, Vegano: true }))
@@ -152,6 +160,8 @@ public class InvitacionPublicaService : IInvitacionPublicaService
             Otra = dto.Asiste && !string.IsNullOrWhiteSpace(p.Otra) ? p.Otra.Trim() : null
         }).ToList();
     }
+
+    private static bool TieneControl(string? texto) => texto != null && texto.Any(char.IsControl);
 
     private static void EnsureAbierta(Invitacion invitacion)
     {
@@ -185,6 +195,7 @@ public class InvitacionPublicaService : IInvitacionPublicaService
 
         return new InvitacionPublicaDto
         {
+            Clave = Convert.ToHexString(SHA256.HashData(invitacion.Id.ToByteArray()))[..32],
             Nombre = propuesta.Nombre,
             Organizador = propuesta.User?.Nombre ?? string.Empty,
             Fecha = propuesta.FechaEvento,

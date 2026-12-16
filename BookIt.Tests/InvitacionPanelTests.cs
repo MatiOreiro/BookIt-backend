@@ -97,6 +97,19 @@ public class InvitacionPanelTests(ApiFixture api) : InvitacionTestBase(api)
     }
 
     [Fact]
+    public async Task En_pausa_se_sabe_si_esta_abierta()
+    {
+        var (dueno, p, _) = await CrearInvitacionAsync();
+        await Api.DbAsync(db => db.Reservas.Where(r => r.ServiceId == p.Salon.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.Confirmada, false)));
+
+        foreach (var abierta in new[] { false, true })
+        {
+            var panel = await PanelAsync(Api.ClientFor(dueno.Id).PutAsJsonAsync($"/propuestas/{p.Id}/invitacion", new { abierta }));
+            Assert.Equal(("Pausada", abierta), (panel.Estado, panel.Abierta));
+        }
+    }
+
+    [Fact]
     public async Task Marca_nombres_repetidos()
     {
         var (dueno, p, token) = await CrearInvitacionAsync();
