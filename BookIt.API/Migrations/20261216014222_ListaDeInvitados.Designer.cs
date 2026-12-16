@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BookIt.API.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261216013646_ListaDeInvitados")]
+    [Migration("20261216014222_ListaDeInvitados")]
     partial class ListaDeInvitados
     {
         /// <inheritdoc />
@@ -1510,7 +1510,7 @@ namespace BookIt.API.Migrations
             modelBuilder.Entity("BookIt.API.Models.Invitacion", b =>
                 {
                     b.HasOne("BookIt.API.Models.Propuesta", "Propuesta")
-                        .WithOne()
+                        .WithOne("Invitacion")
                         .HasForeignKey("BookIt.API.Models.Invitacion", "PropuestaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1789,6 +1789,8 @@ namespace BookIt.API.Migrations
             modelBuilder.Entity("BookIt.API.Models.Propuesta", b =>
                 {
                     b.Navigation("Colaboradores");
+
+                    b.Navigation("Invitacion");
 
                     b.Navigation("Items");
                 });

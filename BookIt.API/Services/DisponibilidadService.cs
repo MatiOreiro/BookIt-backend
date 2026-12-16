@@ -45,10 +45,10 @@ public class DisponibilidadService : IDisponibilidadService
         return await GetChoqueAsync(service.Id, slotUtc, excludeVisitaId: null);
     }
 
-    public async Task LockServicesAsync(IEnumerable<Guid> serviceIds)
+    public async Task LockAsync(IEnumerable<Guid> ids)
     {
         // Siempre en el mismo orden, para que dos pedidos no se esperen mutuamente.
-        foreach (var id in serviceIds.Distinct().Order())
+        foreach (var id in ids.Distinct().Order())
             await _context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({id.ToString()}, 0))");
     }
 

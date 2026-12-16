@@ -1507,7 +1507,7 @@ namespace BookIt.API.Migrations
             modelBuilder.Entity("BookIt.API.Models.Invitacion", b =>
                 {
                     b.HasOne("BookIt.API.Models.Propuesta", "Propuesta")
-                        .WithOne()
+                        .WithOne("Invitacion")
                         .HasForeignKey("BookIt.API.Models.Invitacion", "PropuestaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1786,6 +1786,8 @@ namespace BookIt.API.Migrations
             modelBuilder.Entity("BookIt.API.Models.Propuesta", b =>
                 {
                     b.Navigation("Colaboradores");
+
+                    b.Navigation("Invitacion");
 
                     b.Navigation("Items");
                 });

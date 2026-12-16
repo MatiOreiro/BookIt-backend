@@ -17,6 +17,7 @@ public class Propuesta
     public DateOnly? FechaEvento { get; set; }
 
     public User? User { get; set; }
+    public Invitacion? Invitacion { get; set; }
     public ICollection<PropuestaItem> Items { get; set; } = new List<PropuestaItem>();
     public ICollection<PropuestaColaborador> Colaboradores { get; set; } = new List<PropuestaColaborador>();
 }

@@ -314,7 +314,7 @@ public class ApplicationDbContext : DbContext
             entity.Property(i => i.Token).IsRequired().HasMaxLength(64);
             entity.HasIndex(i => i.Token).IsUnique();
             entity.HasOne(i => i.Propuesta)
-                .WithOne()
+                .WithOne(p => p.Invitacion)
                 .HasForeignKey<Invitacion>(i => i.PropuestaId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
