@@ -40,6 +40,9 @@ public class CreateServiceDto
 
     public List<Guid>? CategoryIds { get; set; }
 
+    // El rubro. Obligatorio al crear un servicio; al editar, null conserva el actual. Un salón no lleva.
+    public List<Guid>? TagIds { get; set; }
+
     public List<string>? Images { get; set; }
 
     // Horarios y días de atención (opcionales; null = usar defaults)

@@ -53,6 +53,8 @@ public class ServiceService : IServiceService
     {
         var normalized = NormalizeAndValidate(dto);
 
+        var rubroId = await ValidarRubroAsync(normalized.TipoServicio, dto.TagIds, esNuevo: true);
+
         var user = await _userRepository.GetByIdAsync(currentUserId)
             ?? throw new KeyNotFoundException("El usuario no existe.");
 
@@ -80,7 +82,8 @@ public class ServiceService : IServiceService
                 {
                     EventCategoryId = categoryId
                 })
-                .ToList()
+                .ToList(),
+            ServiceTags = rubroId is { } id ? [new ServiceTag { TagId = id }] : []
         };
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
@@ -109,6 +112,9 @@ public class ServiceService : IServiceService
 
         if (!isAdmin && service.VendorId != currentUserId)
             throw new UnauthorizedAccessException("No tenés permiso para editar este servicio.");
+
+        var esSalon = EsSalon(normalized.TipoServicio);
+        var rubroId = await ValidarRubroAsync(normalized.TipoServicio, dto.TagIds, esNuevo: false);
 
         service.Nombre = normalized.Nombre;
         service.Descripcion = normalized.Descripcion;
@@ -148,6 +154,13 @@ public class ServiceService : IServiceService
                 ServiceId = service.Id,
                 EventCategoryId = categoryId
             });
+        }
+
+        if (esSalon || (rubroId.HasValue && service.ServiceTags.All(st => st.TagId != rubroId)))
+        {
+            service.ServiceTags.Clear();
+            if (rubroId is { } id)
+                service.ServiceTags.Add(new ServiceTag { ServiceId = service.Id, TagId = id });
         }
 
         await _serviceRepository.UpdateAsync(service);
@@ -196,10 +209,7 @@ public class ServiceService : IServiceService
             throw new ArgumentException("El precio mínimo no puede ser mayor al precio máximo.");
 
         var tipoServicio = dto.TipoServicio.Trim();
-        var isSalon = string.Equals(tipoServicio, "Salón", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(tipoServicio, "Salon", StringComparison.OrdinalIgnoreCase);
-
-        if (isSalon && !dto.Capacidad.HasValue)
+        if (EsSalon(tipoServicio) && !dto.Capacidad.HasValue)
             throw new ArgumentException("La capacidad es obligatoria para los salones.");
 
         return new NormalizedServiceDto
@@ -214,6 +224,28 @@ public class ServiceService : IServiceService
             Direccion = dto.Direccion,
             CategoryIds = dto.CategoryIds ?? new List<Guid>()
         };
+    }
+
+    private static bool EsSalon(string tipoServicio) =>
+        string.Equals(tipoServicio, "Salón", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(tipoServicio, "Salon", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Devuelve el rubro pedido, o null si no corresponde o si una edición no lo menciona.</summary>
+    private async Task<Guid?> ValidarRubroAsync(string tipoServicio, List<Guid>? tagIds, bool esNuevo)
+    {
+        if (EsSalon(tipoServicio))
+            return tagIds is { Count: > 0 } ? throw new ArgumentException("Un salón no lleva rubro.") : null;
+
+        if (tagIds == null && !esNuevo)
+            return null;
+
+        if (tagIds is not { Count: 1 })
+            throw new ArgumentException("Elegí un rubro para el servicio.");
+
+        if (!await _context.Tags.AnyAsync(t => t.Id == tagIds[0]))
+            throw new ArgumentException("El rubro elegido no existe.");
+
+        return tagIds[0];
     }
 
     private static Direccion BuildDireccion(NormalizedServiceDto dto) => new()
@@ -335,6 +367,12 @@ public class ServiceService : IServiceService
             Id = sc.EventCategory!.Id,
             Nombre = sc.EventCategory.Nombre,
             FechaCreacion = sc.EventCategory.FechaCreacion
+        }).ToList() ?? new(),
+        Tags = service.ServiceTags?.Select(st => new TagDto
+        {
+            Id = st.Tag!.Id,
+            Nombre = st.Tag.Nombre,
+            FechaCreacion = st.Tag.FechaCreacion
         }).ToList() ?? new(),
         Reservas = CanViewClientData(service, viewerId, isAdmin)
             ? BuildReservationDtos(service)
