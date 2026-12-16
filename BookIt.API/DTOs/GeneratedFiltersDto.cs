@@ -8,5 +8,5 @@ public class GeneratedFiltersDto
     public decimal? MaxPrice { get; set; }
     public Guid? DepartamentoId { get; set; }
     public Guid? BarrioId { get; set; }
-    public string? Guests { get; set; }
+    public int? Guests { get; set; }
 }
