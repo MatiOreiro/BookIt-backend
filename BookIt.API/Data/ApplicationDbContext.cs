@@ -517,7 +517,8 @@ public class ApplicationDbContext : DbContext
             Nombre = "Admin BookIt",
             Telefono = "000-000-0000",
             Email = "admin@bookit.com",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin1234!"),
+            // Hash fijo: si se generara acá, cada migración nueva volvería a pisar la contraseña del admin.
+            PasswordHash = "$2a$11$mwvSj2qly83vKXHqNTujF.Urh5UwFgA5OtOJezSy5oFNaqK/dkH3W",
             Rol = "administrador",
             Activo = true,
             FechaCreacion = now,
