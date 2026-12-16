@@ -27,6 +27,10 @@ public class ApplicationDbContext : DbContext
     public DbSet<Propuesta> Propuestas { get; set; }
     public DbSet<PropuestaItem> PropuestaItems { get; set; }
     public DbSet<PropuestaColaborador> PropuestaColaboradores { get; set; }
+    public DbSet<Invitacion> Invitaciones { get; set; }
+    public DbSet<InvitacionApertura> InvitacionAperturas { get; set; }
+    public DbSet<InvitacionRespuesta> InvitacionRespuestas { get; set; }
+    public DbSet<InvitacionPersona> InvitacionPersonas { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -302,6 +306,51 @@ public class ApplicationDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(c => c.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Invitacion>(entity =>
+        {
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.Token).IsRequired().HasMaxLength(64);
+            entity.HasIndex(i => i.Token).IsUnique();
+            entity.HasOne(i => i.Propuesta)
+                .WithOne()
+                .HasForeignKey<Invitacion>(i => i.PropuestaId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InvitacionApertura>(entity =>
+        {
+            entity.HasKey(a => new { a.InvitacionId, a.VisitanteId });
+            entity.HasOne<Invitacion>()
+                .WithMany(i => i.Aperturas)
+                .HasForeignKey(a => a.InvitacionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InvitacionRespuesta>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Id).ValueGeneratedNever();
+            entity.Property(r => r.Codigo).IsRequired().HasMaxLength(64);
+            entity.HasIndex(r => r.Codigo).IsUnique();
+            entity.HasIndex(r => new { r.InvitacionId, r.EnvioId }).IsUnique();
+            entity.HasOne(r => r.Invitacion)
+                .WithMany(i => i.Respuestas)
+                .HasForeignKey(r => r.InvitacionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InvitacionPersona>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).ValueGeneratedNever();
+            entity.Property(p => p.Nombre).IsRequired().HasMaxLength(100);
+            entity.Property(p => p.Otra).HasMaxLength(100);
+            entity.HasOne<InvitacionRespuesta>()
+                .WithMany(r => r.Personas)
+                .HasForeignKey(p => p.RespuestaId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         SeedGeography(modelBuilder);
