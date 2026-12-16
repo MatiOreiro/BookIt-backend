@@ -1716,7 +1716,7 @@ namespace BookIt.API.Migrations
             modelBuilder.Entity("BookIt.API.Models.ServiceTag", b =>
                 {
                     b.HasOne("BookIt.API.Models.Service", "Service")
-                        .WithMany()
+                        .WithMany("ServiceTags")
                         .HasForeignKey("ServiceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1808,6 +1808,8 @@ namespace BookIt.API.Migrations
                     b.Navigation("SalonesQueLoIncluyen");
 
                     b.Navigation("ServiceEventCategories");
+
+                    b.Navigation("ServiceTags");
 
                     b.Navigation("ServiciosAsociados");
 

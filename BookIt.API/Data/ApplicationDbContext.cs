@@ -183,7 +183,7 @@ public class ApplicationDbContext : DbContext
             entity.HasKey(st => new { st.ServiceId, st.TagId });
 
             entity.HasOne(st => st.Service)
-                .WithMany()
+                .WithMany(s => s.ServiceTags)
                 .HasForeignKey(st => st.ServiceId)
                 .OnDelete(DeleteBehavior.Cascade);
 
