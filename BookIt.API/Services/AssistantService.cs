@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -27,11 +28,6 @@ public class AssistantService : IAssistantService
     private static readonly JsonSerializerOptions CaseInsensitiveOptions = new()
     {
         PropertyNameCaseInsensitive = true
-    };
-
-    private static readonly string[] ValidGuestBuckets =
-    {
-        "Hasta 50", "50-100", "100-200", "200-300", "Más de 300"
     };
 
     public AssistantService(
@@ -166,11 +162,9 @@ public class AssistantService : IAssistantService
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(parsed.Guests)
-            && ValidGuestBuckets.Contains(parsed.Guests.Trim(), StringComparer.OrdinalIgnoreCase))
-        {
-            result.Guests = ValidGuestBuckets.First(g => string.Equals(g, parsed.Guests.Trim(), StringComparison.OrdinalIgnoreCase));
-        }
+        // La IA puede mandar el número como texto o algo que no es un número.
+        if (int.TryParse(parsed.Guests?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var guests) && guests > 0)
+            result.Guests = guests;
 
         return result;
     }
@@ -226,8 +220,8 @@ public class AssistantService : IAssistantService
         var sb = new StringBuilder();
         sb.AppendLine("Sos el asistente de búsqueda de BookIt, una plataforma uruguaya de alquiler de salones y servicios para eventos.");
         sb.AppendLine("El usuario va a describir su evento en texto libre. Tu tarea es devolver ÚNICAMENTE un JSON (sin texto adicional, sin markdown) con este esquema exacto:");
-        sb.AppendLine("{ \"categoryIds\": [\"guid\", ...] | null, \"tipoServicio\": \"Salón\" | \"Servicio\" | null, \"minPrice\": number | null, \"maxPrice\": number | null, \"departamentoId\": \"guid\" | null, \"barrioId\": \"guid\" | null, \"guests\": \"Hasta 50\" | \"50-100\" | \"100-200\" | \"200-300\" | \"Más de 300\" | null }");
-        sb.AppendLine("Reglas: usá EXCLUSIVAMENTE los IDs de las listas de abajo (nunca inventes un GUID). Si no podés inferir un campo con confianza, dejalo en null. Si el usuario menciona una cantidad de invitados, elegí el bucket más cercano.");
+        sb.AppendLine("{ \"categoryIds\": [\"guid\", ...] | null, \"tipoServicio\": \"Salón\" | \"Servicio\" | null, \"minPrice\": number | null, \"maxPrice\": number | null, \"departamentoId\": \"guid\" | null, \"barrioId\": \"guid\" | null, \"guests\": number | null }");
+        sb.AppendLine("Reglas: usá EXCLUSIVAMENTE los IDs de las listas de abajo (nunca inventes un GUID). Si no podés inferir un campo con confianza, dejalo en null. Si el usuario menciona una cantidad de invitados, devolvé en guests ese número entero; si da un rango, el mayor.");
         sb.AppendLine();
         sb.AppendLine("Categorías de evento disponibles (id: nombre):");
         foreach (var c in categories)
@@ -337,6 +331,6 @@ public class AssistantService : IAssistantService
         public decimal? MaxPrice { get; set; }
         public string? DepartamentoId { get; set; }
         public string? BarrioId { get; set; }
-        public string? Guests { get; set; }
+        public JsonElement? Guests { get; set; }
     }
 }
